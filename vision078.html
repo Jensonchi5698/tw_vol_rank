@@ -1,0 +1,1275 @@
+
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>台股型態觀察站 V0.7.7</title>
+<script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+:root{
+--bg:#FFFFFF;
+--fg:#24364A;
+--border:#CBD5E1;
+--grid:#E5E7EB;
+--muted:#526477;
+--control:#F1F5F9;
+--link:#245D9B;
+--good:#15803D;
+--bad:#B91C1C;
+}
+*{box-sizing:border-box}
+body{margin:10px;background:var(--bg);color:var(--fg);font:15px system-ui}
+h1{font-size:21px;margin:8px 0}
+header,article{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:9px}
+header{margin-bottom:10px}
+select,button,input{font:inherit;padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--control);color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.5}
+label{display:inline-block;margin:6px 4px}
+#grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+article{min-width:0;padding:6px}
+h2{font-size:30px;margin:4px 0;min-width:0;overflow-wrap:anywhere}
+.stock-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.stock-head h2{flex:1 1 auto;line-height:1.2}
+.local-tf{display:flex;flex-shrink:0;gap:2px;background:#1c1c1c;border-radius:24px;padding:3px;margin-left:auto}
+.local-tf button{border:0;background:transparent;color:#aaa;font-size:17px;font-weight:700;min-height:44px;min-width:52px;padding:6px 8px;border-radius:22px;white-space:nowrap}
+.local-tf button[aria-pressed="true"]{background:#383838;color:#fff}
+.local-tf button:focus-visible{outline:2px solid #38bdf8;outline-offset:-2px}
+#grid:not(.single) .local-tf button{min-width:42px;padding:5px;font-size:15px}
+.local-legend{font-size:11px;min-height:16px}
+.chart{height:245px;width:100%;background:var(--bg)}
+.quote,.status,.log,small{font-size:12px;overflow-wrap:anywhere}
+.status{min-height:32px;color:var(--muted)}
+.quote{min-height:34px}
+.log{color:var(--muted);line-height:1.6}
+a{color:var(--link)}
+#grid.single{grid-template-columns:1fr}
+#grid.single .chart{height:390px}
+@media(min-width:850px){
+#grid:not(.single){grid-template-columns:repeat(3,minmax(0,1fr))}
+.chart{height:310px}
+}
+footer{margin:12px 0;font-size:12px}
+.retry,.clear-stock{min-height:44px;margin:4px 6px 4px 0}
+.cache-settings{margin:8px 0}
+.cache-settings input{max-width:100%;padding:8px}
+.cache-settings button{min-height:40px;margin:3px 0}
+.settings-row{margin:6px 0}
+.good{color:var(--good)}
+.bad{color:var(--bad)}
+
+/* V077 三色背景工具列 */
+.theme-toolbar{
+display:flex;
+align-items:center;
+flex-wrap:wrap;
+gap:6px;
+margin:10px 0;
+}
+.theme-label{
+font-size:14px;
+font-weight:700;
+margin-right:3px;
+}
+.theme-button{
+display:inline-flex;
+align-items:center;
+justify-content:center;
+gap:5px;
+min-height:44px;
+min-width:76px;
+padding:8px 12px;
+font-size:15px;
+font-weight:700;
+border:2px solid;
+border-radius:8px;
+}
+.theme-button[data-theme="white"]{
+background:#FFFFFF;
+color:#24364A;
+border-color:#CBD5E1;
+}
+.theme-button[data-theme="gray"]{
+background:#696C70;
+color:#FFFFFF;
+border-color:#92969C;
+}
+.theme-button[data-theme="dark"]{
+background:#292D32;
+color:#FFFFFF;
+border-color:#565D66;
+}
+.theme-button[aria-pressed="true"]{
+border-color:#38BDF8;
+box-shadow:0 0 0 1px #38BDF8;
+}
+.theme-button[aria-pressed="true"]::before{
+content:"✓";
+}
+.theme-button:focus-visible{
+outline:2px solid #38BDF8;
+outline-offset:3px;
+}
+</style>
+</head>
+<body>
+<header>
+<h1>台股型態觀察站 V0.7.7</h1>
+<p id="listTitle"></p>
+
+<div class="theme-toolbar" role="group" aria-label="背景顏色">
+<span class="theme-label">背景</span>
+<button type="button" class="theme-button" data-theme="white" aria-pressed="false">白色</button>
+<button type="button" class="theme-button" data-theme="gray" aria-pressed="false">中灰</button>
+<button type="button" class="theme-button" data-theme="dark" aria-pressed="false">深灰</button>
+</div>
+
+<button id="copyLink">複製全站設定連結</button>
+<select id="tf" aria-label="週期">
+<option value="D">日K</option>
+<option value="W">週K</option>
+<option value="M">月K</option>
+</select>
+<select id="range" aria-label="期間">
+<option value="3">3個月</option>
+<option value="6">半年</option>
+<option value="12">一年</option>
+<option value="24">兩年</option>
+</select>
+<select id="cols" aria-label="排列">
+<option value="2">雙欄</option>
+<option value="1">單欄</option>
+</select>
+<br>
+<label><input type="checkbox" id="ma" checked>均線</label>
+<label><input type="checkbox" id="vol" checked>成交量</label>
+<button id="reload">重新載入</button>
+<details class="cache-settings">
+<summary>行情快取與 API Token 設定</summary>
+<p>Token 僅儲存在此瀏覽器，不寫入 GitHub 或分享網址。請勿在共用裝置儲存。</p>
+<input id="token" type="password" autocomplete="off" placeholder="FinMind API Token">
+<div class="settings-row">
+<button id="saveToken">儲存 Token</button>
+<button id="clearToken">移除 Token</button>
+</div>
+<div class="settings-row">
+認證方式：
+<select id="authMode">
+<option value="query">參數模式（建議）</option>
+<option value="header">Header 模式</option>
+</select>
+</div>
+<label><input type="checkbox" id="fallback" checked>允許匿名備援</label>
+<div class="settings-row">
+<button id="testToken">測試 Token 有效性</button>
+<button id="resume">解除暫停並重試</button>
+</div>
+<p id="apiState" role="status"></p>
+<p id="testResult" role="status"></p>
+<p id="apiLog" class="log"></p>
+<small>參數模式會將 Token 傳送至 FinMind API 的請求網址，可能出現在網路診斷或服務端紀錄中，但不會放入本站分享連結。</small>
+</details>
+<p id="summary" role="status">準備載入…</p>
+<small id="legend"></small>
+</header>
+<main id="grid"></main>
+<footer>
+資料：FinMind TaiwanStockPrice，未還原權息，盤後可能延遲。週/月K由日行情合成，最新一根可能未完成。均線依所選週期計算，資料不足時不顯示。
+圖表：<a href="https://www.tradingview.com/">TradingView</a> Lightweight Charts。
+</footer>
+<script>
+'use strict';
+
+const $=id=>document.getElementById(id);
+const up='#d64a4a';
+const DAY=86400000;
+const params=new URLSearchParams(location.search);
+const defaults=['2330','2303','2317','2409','2408','2344'];
+
+/* V077 三色背景與K線配色 */
+
+const THEMEKEY='tsv.display.theme';
+
+const THEMES={
+white:{
+bg:'#FFFFFF',
+fg:'#24364A',
+border:'#CBD5E1',
+grid:'#E5E7EB',
+muted:'#526477',
+control:'#F1F5F9',
+link:'#245D9B',
+good:'#15803D',
+bad:'#B91C1C',
+down:'#21916D'
+},
+gray:{
+bg:'#696C70',
+fg:'#FFFFFF',
+border:'#92969C',
+grid:'#808388',
+muted:'#F1F5F9',
+control:'#56595E',
+link:'#BAE6FD',
+good:'#BBF7D0',
+bad:'#FECACA',
+down:'#7DD3FC'
+},
+dark:{
+bg:'#292D32',
+fg:'#F1F5F9',
+border:'#565D66',
+grid:'#494F57',
+muted:'#CBD5E1',
+control:'#363B42',
+link:'#7DD3FC',
+good:'#86EFAC',
+bad:'#FCA5A5',
+down:'#21916D'
+}
+};
+
+function validTheme(name){
+return Object.prototype.hasOwnProperty.call(THEMES,name);
+}
+
+let currentTheme='white';
+
+try{
+const saved=localStorage.getItem(THEMEKEY);
+if(validTheme(saved))currentTheme=saved;
+}catch{}
+
+function theme(){
+return THEMES[currentTheme];
+}
+
+function chartThemeOptions(){
+const t=theme();
+
+return {
+layout:{
+background:{type:'solid',color:t.bg},
+textColor:t.fg,
+fontSize:10
+},
+grid:{
+vertLines:{color:t.grid},
+horzLines:{color:t.grid}
+},
+rightPriceScale:{
+borderColor:t.border
+},
+leftPriceScale:{
+borderColor:t.border
+},
+timeScale:{
+borderColor:t.border
+},
+crosshair:{
+vertLine:{
+color:t.muted,
+labelBackgroundColor:'#475569'
+},
+horzLine:{
+color:t.muted,
+labelBackgroundColor:'#475569'
+}
+}
+};
+}
+
+function applyTheme(name,save=true){
+if(!validTheme(name))name='white';
+
+currentTheme=name;
+const t=theme();
+const root=document.documentElement;
+
+root.dataset.theme=name;
+
+Object.entries(t).forEach(([key,value])=>{
+if(key!=='down'){
+root.style.setProperty('--'+key,value);
+}
+});
+
+document.querySelectorAll('.theme-button').forEach(btn=>{
+btn.setAttribute(
+'aria-pressed',
+String(btn.dataset.theme===name)
+);
+});
+
+updateLegend();
+
+/* 更新所有已建立的圖表，不重新請求行情 */
+for(const s of stocks){
+if(!s.chart)continue;
+
+const visible=s.chart.timeScale().getVisibleLogicalRange();
+
+s.chart.applyOptions(chartThemeOptions());
+
+s.candles.applyOptions({
+upColor:up,
+downColor:t.down,
+wickUpColor:up,
+wickDownColor:t.down,
+borderVisible:false
+});
+
+render(s,false);
+
+/* 保留使用者目前的觀看位置 */
+if(visible){
+s.chart.timeScale().setVisibleLogicalRange(visible);
+}
+}
+
+if(save){
+try{
+localStorage.setItem(THEMEKEY,name);
+}catch{}
+}
+}
+
+/* 股票清單 */
+
+const names=new Map([
+['2330','台積電'],['2303','聯電'],
+['2317','鴻海'],['2409','友達'],
+['2408','南亞科'],['2344','華邦電'],
+['3037','欣興'],['2313','華通'],
+['3044','健鼎'],['2368','金像電'],
+['3189','景碩'],['8046','南電'],
+['2383','台光電'],['2890','永豐金']
+]);
+
+const input=params.has('stocks')
+?params.get('stocks').split(/[\s,，、;]+/)
+:defaults;
+
+const valid=[...new Set(input.filter(x=>/^\d{4,6}[A-Z]?$/.test(x)))];
+
+const stocks=valid.slice(0,50).map(id=>({
+id,name:names.get(id)||'',raw:[]
+}));
+
+const title=(params.get('title')||'自訂股票清單').slice(0,100);
+
+$('listTitle').textContent=title+'｜'+stocks.length+' 檔'
++(valid.length>50?'（最多50檔）':'')
++(input.some(x=>x&&!/^\d{4,6}[A-Z]?$/.test(x))?'｜已略過不合法代號':'');
+
+$('tf').value=({daily:'D',weekly:'W',monthly:'M'})[params.get('period')]||'W';
+$('range').value=({'3m':'3','6m':'6','1y':'12','2y':'24'})[params.get('range')]||'24';
+$('cols').value=params.get('columns')==='2'?'2':'1';
+$('ma').checked=params.get('ma')!=='off';
+$('vol').checked=params.get('volume')!=='off';
+
+$('copyLink').onclick=async()=>{
+const u=new URL(location.href);
+u.search=new URLSearchParams({
+stocks:stocks.map(s=>s.id).join(','),
+title,
+period:({D:'daily',W:'weekly',M:'monthly'})[$('tf').value],
+range:({'3':'3m','6':'6m','12':'1y','24':'2y'})[$('range').value],
+columns:$('cols').value,
+ma:$('ma').checked?'on':'off',
+volume:$('vol').checked?'on':'off'
+});
+try{
+await navigator.clipboard.writeText(u.href);
+$('copyLink').textContent='已複製連結';
+}catch{
+prompt('複製連結',u.href);
+}
+};
+
+const maConfig={
+D:[[20,'#EF4444'],[60,'#38BDF8'],[120,'#A855F7']],
+W:[[12,'#38BDF8'],[24,'#A855F7']],
+M:[[5,'#d5a035'],[20,'#527ec3'],[60,'#9464b0']]
+};
+
+function stamp(t=Date.now()){
+return new Intl.DateTimeFormat('zh-TW',{
+timeZone:'Asia/Taipei',
+year:'numeric',month:'2-digit',day:'2-digit',
+hour:'2-digit',minute:'2-digit',second:'2-digit',
+hourCycle:'h23'
+}).format(new Date(t));
+}
+
+function dateMonths(n){
+const d=new Date();
+d.setDate(1);
+d.setMonth(d.getMonth()-n);
+return d.toISOString().slice(0,10);
+}
+
+function groupKey(t,tf){
+if(tf==='D')return t;
+if(tf==='M')return t.slice(0,7)+'-01';
+const d=new Date(t+'T00:00:00Z');
+d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);
+return d.toISOString().slice(0,10);
+}
+
+function updateLegend(){
+const tf=$('tf').value;
+$('legend').innerHTML=maConfig[tf].map(([n,c])=>
+`<span style="color:${c};font-weight:700;margin-right:12px">━ MA${n}</span>`
+).join('')
++(currentTheme==='gray'?'；紅漲藍跌。':'；紅漲綠跌。');
+}
+
+function init(s){
+const el=document.createElement('article');
+el.innerHTML=`
+<div class="stock-head">
+<h2></h2>
+<div class="local-tf" role="group">
+<button type="button" data-tf="D">日K</button>
+<button type="button" data-tf="W">週K</button>
+<button type="button" data-tf="M">月K</button>
+</div>
+</div>
+<div class="local-legend"></div>
+<div class="quote"></div>
+<div class="chart"></div>
+<div class="status" role="status">等待載入</div>
+<div class="log"></div>
+<button class="retry" type="button">重新載入此股</button>
+<button class="clear-stock" type="button">清除此股快取</button>
+<a href="https://www.tradingview.com/symbols/?query=${s.id}" target="_blank" rel="noopener">TradingView ↗</a>`;
+$('grid').append(el);
+s.el=el;
+el.querySelector('h2').textContent=s.id+' '+s.name;
+s.status=el.querySelector('.status');
+s.quote=el.querySelector('.quote');
+s.log=el.querySelector('.log');
+s.tf=$('tf').value;
+s.tfButtons=[...el.querySelectorAll('.local-tf button')];
+
+s.tfButtons.forEach(btn=>btn.onclick=()=>{
+if(s.tf===btn.dataset.tf)return;
+s.tf=btn.dataset.tf;
+syncTf(s);
+localLegend(s);
+render(s);
+});
+
+syncTf(s);
+localLegend(s);
+
+el.querySelector('.retry').onclick=()=>enqueue(s,true);
+
+el.querySelector('.clear-stock').onclick=async()=>{
+if(s.busy)return;
+if(!confirm('清除 '+s.id+' 的本機行情並重新下載？'))return;
+const button=el.querySelector('.clear-stock');
+button.disabled=true;
+try{
+const ok=await cacheDelete('price:'+s.id);
+if(!ok){
+s.status.textContent='無法清除本機快取';
+return;
+}
+s.raw=[];
+if(s.chart){
+s.candles.setData([]);
+s.volume.setData([]);
+s.lines.forEach(l=>l.setData([]));
+}
+s.quote.textContent='';
+s.status.textContent='已清除快取';
+enqueue(s,true);
+}finally{
+if(!s.busy)button.disabled=false;
+}
+};
+}
+
+function syncTf(s){
+s.tfButtons.forEach(btn=>
+btn.setAttribute('aria-pressed',String(btn.dataset.tf===s.tf))
+);
+}
+
+function localLegend(s){
+s.el.querySelector('.local-legend').innerHTML=$('ma').checked
+?maConfig[s.tf].map(([n,c])=>
+`<span style="color:${c};font-weight:700;margin-right:8px">━ MA${n}</span>`
+).join(''):'';
+}
+
+function makeChart(s){
+if(s.chart||!window.LightweightCharts)return;
+
+const options=chartThemeOptions();
+
+s.chart=LightweightCharts.createChart(
+s.el.querySelector('.chart'),{
+...options,
+autoSize:true,
+rightPriceScale:{
+...options.rightPriceScale,
+scaleMargins:{top:.08,bottom:.25}
+},
+timeScale:{
+...options.timeScale,
+timeVisible:false
+},
+handleScroll:{vertTouchDrag:false}
+});
+
+s.candles=s.chart.addCandlestickSeries({
+upColor:up,
+downColor:theme().down,
+borderVisible:false,
+wickUpColor:up,
+wickDownColor:theme().down
+});
+
+s.volume=s.chart.addHistogramSeries({
+priceScaleId:'',
+priceFormat:{type:'volume'},
+lastValueVisible:false,
+priceLineVisible:false
+});
+
+s.volume.priceScale().applyOptions({
+scaleMargins:{top:.8,bottom:0}
+});
+
+s.lines=['#d5a035','#527ec3','#9464b0'].map(color=>
+s.chart.addLineSeries({
+color,lineWidth:1,
+priceLineVisible:false,lastValueVisible:false
+}));
+}
+
+function render(s,reset=true){
+if(!s.raw.length||!s.chart)return;
+
+const map=new Map();
+
+for(const r of s.raw){
+const k=groupKey(r.time,s.tf);
+const p=map.get(k);
+if(p){
+p.high=Math.max(p.high,r.high);
+p.low=Math.min(p.low,r.low);
+p.close=r.close;
+p.volume+=r.volume;
+}else{
+map.set(k,{...r,time:k});
+}
+}
+
+const a=[...map.values()];
+s.candles.setData(a);
+
+/* 中灰背景：下跌成交量改為冰藍色 */
+s.volume.setData($('vol').checked
+?a.map(r=>({
+time:r.time,value:r.volume,
+color:r.close>=r.open?up+'88':theme().down+'88'
+})):[]);
+
+s.lines.forEach((l,i)=>{
+const cfg=maConfig[s.tf][i];
+if(!cfg){l.setData([]);return;}
+const [n,color]=cfg;
+l.applyOptions({color});
+let sum=0;
+const values=[];
+a.forEach((r,j)=>{
+sum+=r.close;
+if(j>=n)sum-=a[j-n].close;
+if(j>=n-1)values.push({time:r.time,value:sum/n});
+});
+l.setData($('ma').checked?values:[]);
+});
+
+s.chart.priceScale('right').applyOptions({
+scaleMargins:{top:.08,bottom:$('vol').checked?.25:.08}
+});
+
+if(reset){
+const start=a.findIndex(r=>r.time>=dateMonths(+$('range').value));
+s.chart.timeScale().setVisibleLogicalRange({
+from:start<0?0:start,to:a.length+1
+});
+}
+
+const r=s.raw.at(-1);
+s.quote.textContent=`${r.time}｜收盤 ${r.close} 元`;
+}
+
+/* Token 設定與診斷 */
+
+const TOKENKEY='tsv.finmind.token';
+const MODEKEY='tsv.finmind.mode';
+const FALLBACKKEY='tsv.finmind.fallback';
+const BLOCKKEY='tsv.finmind.blocks.v076';
+const LOGKEY='tsv.finmind.logs.v076';
+
+function getLocal(k){
+try{return localStorage.getItem(k)||''}
+catch{return ''}
+}
+
+function putLocal(k,v){
+try{
+if(v)localStorage.setItem(k,v);
+else localStorage.removeItem(k);
+return true;
+}catch{return false}
+}
+
+function readObject(k){
+try{return JSON.parse(getLocal(k))||{}}
+catch{return {}}
+}
+
+let token=getLocal(TOKENKEY);
+let authMode=getLocal(MODEKEY)==='header'?'header':'query';
+let allowFallback=getLocal(FALLBACKKEY)!=='off';
+let blocks=readObject(BLOCKKEY);
+let logs=readObject(LOGKEY);
+let authCooldown=0;
+let lastMode='尚未請求';
+
+$('token').value=token;
+$('authMode').value=authMode;
+$('fallback').checked=allowFallback;
+
+function apiState(){
+const key=token?'personal':'anonymous';
+const until=Number(blocks[key])||0;
+$('apiState').textContent=
+(token?'已設定個人 Token｜'+authMode:'匿名模式')
++(until>Date.now()
+?'｜暫停至 '+stamp(until)
+:'｜可請求')
++'｜最近模式：'+lastMode;
+
+$('apiLog').textContent=
+'最後成功：'+(logs.success?stamp(logs.success):'尚無')
++'｜最後失敗：'+(logs.failure?stamp(logs.failure):'尚無')
++(logs.reason?'｜'+logs.reason:'');
+}
+
+function recordSuccess(mode){
+logs.success=Date.now();
+lastMode=mode;
+putLocal(LOGKEY,JSON.stringify(logs));
+apiState();
+}
+
+function recordFailure(e){
+logs.failure=Date.now();
+logs.reason=e.message;
+putLocal(LOGKEY,JSON.stringify(logs));
+apiState();
+}
+
+function pause(key,code){
+blocks[key]=Date.now()+(code===403?30:60)*60000;
+putLocal(BLOCKKEY,JSON.stringify(blocks));
+apiState();
+}
+
+function changeToken(v){
+const changed=v!==token;
+token=v;
+const saved=putLocal(TOKENKEY,v);
+authCooldown=0;
+if(changed){
+delete blocks.personal;
+putLocal(BLOCKKEY,JSON.stringify(blocks));
+}
+$('testResult').textContent='尚未驗證 Token';
+apiState();
+if(!saved)$('apiState').textContent+='｜僅本次有效';
+}
+
+$('saveToken').onclick=()=>{
+changeToken($('token').value.trim());
+};
+
+$('clearToken').onclick=()=>{
+$('token').value='';
+changeToken('');
+$('testResult').textContent='已切換匿名模式';
+};
+
+$('authMode').onchange=()=>{
+authMode=$('authMode').value;
+putLocal(MODEKEY,authMode);
+authCooldown=0;
+$('testResult').textContent='認證方式已變更，請重新測試';
+apiState();
+};
+
+$('fallback').onchange=()=>{
+allowFallback=$('fallback').checked;
+putLocal(FALLBACKKEY,allowFallback?'on':'off');
+};
+
+$('resume').onclick=()=>{
+if(!confirm('確認解除本機暫停？若 FinMind 額度尚未恢復，可能再次失敗。'))return;
+blocks={};
+authCooldown=0;
+putLocal(BLOCKKEY,'');
+apiState();
+stocks.filter(s=>s.queued).forEach(s=>enqueue(s,true));
+loadNames();
+};
+
+/* IndexedDB 智慧快取 */
+
+const dbPromise=new Promise(resolve=>{
+try{
+const req=indexedDB.open('TaiwanStockVision',1);
+req.onupgradeneeded=()=>{
+if(!req.result.objectStoreNames.contains('cache'))
+req.result.createObjectStore('cache');
+};
+req.onsuccess=()=>resolve(req.result);
+req.onerror=req.onblocked=()=>resolve(null);
+}catch{resolve(null)}
+});
+
+async function cacheGet(k){
+const db=await dbPromise;
+if(!db)return null;
+return new Promise(resolve=>{
+try{
+const r=db.transaction('cache').objectStore('cache').get(k);
+r.onsuccess=()=>resolve(r.result||null);
+r.onerror=()=>resolve(null);
+}catch{resolve(null)}
+});
+}
+
+async function cachePut(k,v){
+const db=await dbPromise;
+if(!db)return false;
+return new Promise(resolve=>{
+try{
+const t=db.transaction('cache','readwrite');
+t.objectStore('cache').put(v,k);
+t.oncomplete=()=>resolve(true);
+t.onerror=t.onabort=()=>resolve(false);
+}catch{resolve(false)}
+});
+}
+
+async function cacheDelete(k){
+const db=await dbPromise;
+if(!db)return false;
+return new Promise(resolve=>{
+try{
+const t=db.transaction('cache','readwrite');
+t.objectStore('cache').delete(k);
+t.oncomplete=()=>resolve(true);
+t.onerror=t.onabort=()=>resolve(false);
+}catch{resolve(false)}
+});
+}
+
+function sessionKey(){
+const d=new Date(Date.now()+8*3600000);
+return d.toISOString().slice(0,10)
++(d.getUTCHours()>=18?' PM':' AM');
+}
+
+/* 雙模式 API 與流量保護 */
+
+let network=Promise.resolve();
+let lastRequest=0;
+
+function apiError(message,kind,code=0){
+const e=new Error(message);
+e.kind=kind;
+e.code=code;
+return e;
+}
+
+async function requestOnce(args,mode,keyToken){
+const key=mode==='anonymous'?'anonymous':'personal';
+
+if(Number(blocks[key])>Date.now()){
+throw apiError(
+'API 額度保護暫停至 '+stamp(blocks[key]),
+'blocked'
+);
+}
+
+await new Promise(r=>setTimeout(
+r,Math.max(0,850-(Date.now()-lastRequest))
+));
+
+const u=new URL('https://api.finmindtrade.com/api/v4/data');
+u.search=new URLSearchParams(args);
+
+const headers={};
+
+if(mode==='query')u.searchParams.set('token',keyToken);
+if(mode==='header')headers.Authorization='Bearer '+keyToken;
+
+const ctrl=new AbortController();
+const timer=setTimeout(()=>ctrl.abort(),30000);
+
+try{
+lastRequest=Date.now();
+
+const res=await fetch(u,{
+signal:ctrl.signal,
+headers,
+cache:'no-store',
+referrerPolicy:'no-referrer'
+});
+
+let j;
+try{j=await res.json()}catch{j={}}
+
+const code=Number(j.status)||res.status;
+const limit=[402,403,429].includes(res.status)
+?res.status:([402,403,429].includes(code)?code:0);
+
+if(limit){
+pause(key,limit);
+throw apiError(
+'HTTP/API '+limit+'：額度或存取限制',
+'quota',limit
+);
+}
+
+if(res.status===401||code===401){
+throw apiError('401：Token 驗證失敗','auth',401);
+}
+
+if(!res.ok||code!==200||!Array.isArray(j.data)){
+const msg=String(j.msg||'');
+const authRelated=/token|authorization|credential/i.test(msg);
+
+if(authRelated){
+throw apiError('Token 或認證參數異常','auth',code);
+}
+
+throw apiError(
+'HTTP/API '+code+'：行情服務回應異常',
+res.status>=500||code>=500?'server':'data',
+code
+);
+}
+
+return j.data;
+
+}catch(e){
+if(e.name==='AbortError')
+throw apiError('網路請求逾時（30秒）','network');
+
+if(e.name==='TypeError')
+throw apiError('網路或 CORS 連線失敗','network');
+
+throw e;
+}finally{
+clearTimeout(timer);
+}
+}
+
+async function requestWithRetry(args,mode,keyToken){
+for(let attempt=0;attempt<2;attempt++){
+try{
+return await requestOnce(args,mode,keyToken);
+}catch(e){
+if(attempt||!['network','server'].includes(e.kind))throw e;
+await new Promise(r=>setTimeout(r,1800));
+}
+}
+}
+
+function api(args,options={}){
+const task=network.then(async()=>{
+const currentToken=token;
+const mode=authMode;
+const strict=!!options.strict;
+
+if(strict&&!currentToken){
+throw apiError('請先儲存個人 Token','auth');
+}
+
+if(currentToken&&(strict||Date.now()>=authCooldown)){
+try{
+const data=await requestWithRetry(args,mode,currentToken);
+recordSuccess('個人 Token／'+mode);
+return {data,mode:'個人 Token／'+mode};
+}catch(e){
+recordFailure(e);
+
+if(strict||!allowFallback||
+!['auth','network'].includes(e.kind)){
+throw e;
+}
+
+authCooldown=Date.now()+5*60000;
+}
+}
+
+if(currentToken&&!allowFallback){
+throw apiError('Token 暫時無法使用','auth');
+}
+
+try{
+const data=await requestWithRetry(args,'anonymous','');
+const used=currentToken?'匿名備援':'匿名模式';
+recordSuccess(used);
+return {data,mode:used};
+}catch(e){
+recordFailure(e);
+throw e;
+}
+});
+
+network=task.catch(()=>{});
+return task;
+}
+
+/* 真正的 Token 有效性測試 */
+
+$('testToken').onclick=async()=>{
+if(!token){
+$('testResult').textContent='請先輸入並儲存 Token';
+return;
+}
+
+$('testToken').disabled=true;
+$('testResult').className='';
+$('testResult').textContent='正在驗證個人 Token…';
+
+try{
+const start=new Date(Date.now()-14*DAY).toISOString().slice(0,10);
+
+const result=await api({
+dataset:'TaiwanStockPrice',
+data_id:'2330',
+start_date:start
+},{strict:true});
+
+const rows=normalize(result.data,'2330');
+
+if(!rows.length){
+throw apiError('API 已回應，但沒有可驗證的台積電行情','data');
+}
+
+authCooldown=0;
+
+$('testResult').className='good';
+$('testResult').textContent=
+'Token 測試成功｜'+result.mode+
+'｜行情 '+rows.length+' 筆｜'+stamp();
+
+}catch(e){
+$('testResult').className='bad';
+$('testResult').textContent=
+'Token 測試失敗｜'+e.message+'｜'+stamp();
+
+}finally{
+$('testToken').disabled=false;
+apiState();
+}
+};
+
+/* 行情驗證及增量更新 */
+
+function normalize(data,id){
+return data
+.filter(r=>String(r.stock_id)===id)
+.map(r=>({
+time:r.date,
+open:+r.open,
+high:+r.max,
+low:+r.min,
+close:+r.close,
+volume:+r.Trading_Volume
+}))
+.filter(r=>
+/^\d{4}-\d{2}-\d{2}$/.test(r.time)
+&&[r.open,r.high,r.low,r.close,r.volume].every(Number.isFinite)
+&&r.low>0
+&&r.high>=Math.max(r.open,r.close)
+&&r.low<=Math.min(r.open,r.close)
+&&r.volume>=0
+);
+}
+
+function updateStockLog(s){
+s.log.textContent=
+'最後成功：'+(s.lastSuccess?stamp(s.lastSuccess):'尚無')
++'｜最後失敗：'+(s.lastFailure?stamp(s.lastFailure):'尚無');
+}
+
+async function load(s,force=false){
+makeChart(s);
+s.status.textContent='檢查本機快取…';
+
+let cached;
+
+try{
+if(!s.chart)throw Error('圖表套件載入失敗');
+
+cached=await cacheGet('price:'+s.id);
+
+if(cached?.raw?.length){
+s.raw=cached.raw;
+s.lastSuccess=cached.updatedAt||s.lastSuccess;
+render(s);
+updateStockLog(s);
+
+s.status.textContent=
+'本機行情｜截至 '+s.raw.at(-1).time;
+
+if(!force&&cached.session===sessionKey()){
+return true;
+}
+}
+
+const full=!cached?.raw?.length
+||Date.now()-(cached.fullAt||0)>7*DAY;
+
+const start=full?dateMonths(36):
+new Date(Date.parse(cached.raw.at(-1).time)-7*DAY)
+.toISOString().slice(0,10);
+
+s.status.textContent=
+(s.raw.length?'更新近期行情':'下載歷史行情')+'…';
+
+const result=await api({
+dataset:'TaiwanStockPrice',
+data_id:s.id,
+start_date:start
+});
+
+const rows=normalize(result.data,s.id);
+
+if(!rows.length&&full)
+throw apiError('沒有可驗證行情','data');
+
+if(result.data.length&&!rows.length)
+throw apiError('行情格式驗證失敗','data');
+
+const raw=[...new Map([
+...(full?[]:cached.raw),
+...rows
+].map(r=>[r.time,r])).values()]
+.filter(r=>r.time>=dateMonths(36))
+.sort((a,b)=>a.time.localeCompare(b.time));
+
+if(!raw.length)throw Error('沒有行情');
+
+s.raw=raw;
+s.lastSuccess=Date.now();
+
+render(s);
+updateStockLog(s);
+
+const saved=await cachePut('price:'+s.id,{
+raw,
+session:sessionKey(),
+fullAt:full?Date.now():cached.fullAt,
+updatedAt:s.lastSuccess
+});
+
+s.status.textContent=
+'成功｜'+result.mode+
+'｜截至 '+raw.at(-1).time+
+'｜'+(saved?'已快取':'快取儲存失敗');
+
+return true;
+
+}catch(e){
+s.lastFailure=Date.now();
+updateStockLog(s);
+
+s.status.textContent=
+(s.raw.length
+?'離線備援｜截至 '+s.raw.at(-1).time+'｜'
+:'載入失敗｜')
++e.message;
+
+return !!s.raw.length;
+}
+}
+
+/* 股票佇列與延遲載入 */
+
+let queue=[];
+let active=0;
+
+function summary(){
+const done=stocks.filter(s=>s.finished).length;
+const ok=stocks.filter(s=>s.finished&&s.success).length;
+
+$('summary').textContent=stocks.length
+?`已完成 ${done}/${stocks.length}｜可顯示 ${ok} 檔｜滑動載入更多`
+:'沒有有效股票代號';
+
+apiState();
+}
+
+function enqueue(s,force=false){
+if(s.busy||(!force&&s.queued))return;
+s.queued=true;
+s.busy=true;
+s.finished=false;
+queue.push({s,force});
+pump();
+}
+
+function pump(){
+while(active<2&&queue.length){
+const {s,force}=queue.shift();
+active++;
+
+s.el.querySelector('.retry').disabled=true;
+s.el.querySelector('.clear-stock').disabled=true;
+
+load(s,force)
+.then(success=>{s.success=success})
+.catch(()=>{s.success=false})
+.finally(()=>{
+s.finished=true;
+s.busy=false;
+active--;
+
+s.el.querySelector('.retry').disabled=false;
+s.el.querySelector('.clear-stock').disabled=false;
+
+summary();
+pump();
+});
+}
+
+$('reload').disabled=active>0||queue.length>0;
+}
+
+function applyNames(data){
+const map=new Map(data.map(r=>[String(r.stock_id),r]));
+
+for(const s of stocks){
+const r=map.get(s.id);
+if(r){
+s.el.querySelector('h2').textContent=
+s.id+' '+(r.stock_name||s.name);
+
+const market=r.type==='otc'?'TPEX':
+r.type==='twse'?'TWSE':null;
+
+if(market){
+s.el.querySelector('a').href=
+'https://tw.tradingview.com/chart/?symbol='+market+'%3A'+s.id;
+}
+}
+}
+}
+
+let namesLoading=false;
+
+async function loadNames(){
+if(namesLoading)return;
+namesLoading=true;
+
+try{
+const c=await cacheGet('names');
+
+if(c?.data){
+applyNames(c.data);
+if(Date.now()-c.at<7*DAY)return;
+}
+
+const result=await api({dataset:'TaiwanStockInfo'});
+applyNames(result.data);
+await cachePut('names',{data:result.data,at:Date.now()});
+
+}catch{}finally{
+namesLoading=false;
+}
+}
+
+/* 啟動 */
+
+stocks.forEach(init);
+
+/* 在建立圖表之前套用已儲存的背景 */
+applyTheme(currentTheme,false);
+
+document.querySelectorAll('.theme-button').forEach(btn=>{
+btn.onclick=()=>applyTheme(btn.dataset.theme);
+});
+
+$('grid').classList.toggle(
+'single',$('cols').value==='1'
+);
+
+summary();
+
+const observer='IntersectionObserver' in window
+?new IntersectionObserver(entries=>{
+for(const e of entries){
+if(e.isIntersecting){
+const s=stocks.find(x=>x.el===e.target);
+if(s)enqueue(s);
+observer.unobserve(e.target);
+}
+}
+},{rootMargin:'350px'}):null;
+
+stocks.forEach(s=>
+observer?observer.observe(s.el):enqueue(s)
+);
+
+loadNames();
+
+$('tf').onchange=()=>{
+updateLegend();
+stocks.forEach(s=>{
+s.tf=$('tf').value;
+syncTf(s);
+localLegend(s);
+render(s);
+});
+};
+
+$('range').onchange=()=>stocks.forEach(s=>render(s));
+
+['ma','vol'].forEach(id=>
+$(id).onchange=()=>stocks.forEach(s=>{
+localLegend(s);
+render(s,false);
+})
+);
+
+$('cols').onchange=()=>
+$('grid').classList.toggle(
+'single',$('cols').value==='1'
+);
+
+$('reload').onclick=()=>{
+for(const s of stocks){
+if(s.queued)enqueue(s,true);
+}
+loadNames();
+summary();
+};
+
+apiState();
+</script>
+</body>
+</html>
