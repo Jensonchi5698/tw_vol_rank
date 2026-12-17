@@ -1,0 +1,2604 @@
+
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>台美港股型態觀察站 V0.9.2</title>
+<script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js" integrity="sha384-stKllnUqA9AD0gsKCuUtf5XlqAW7PwIgDagoNsTWkjkBmJ/GZ/uHTgEBxdLV2VSK" crossorigin="anonymous"></script>
+<style>
+:root{
+--bg:#FFFFFF;
+--fg:#24364A;
+--border:#CBD5E1;
+--grid:#E5E7EB;
+--muted:#526477;
+--control:#F1F5F9;
+--link:#245D9B;
+--good:#15803D;
+--bad:#B91C1C;
+}
+*{box-sizing:border-box}
+body{margin:10px;background:var(--bg);color:var(--fg);font:15px system-ui}
+h1{font-size:21px;margin:8px 0}
+header,article{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:9px}
+header{margin-bottom:10px}
+select,button,input{font:inherit;padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--control);color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.5}
+label{display:inline-block;margin:6px 4px}
+#grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+article{min-width:0;padding:6px}
+h2{font-size:30px;margin:4px 0;min-width:0;overflow-wrap:anywhere}
+.stock-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.stock-head h2{flex:1 1 auto;line-height:1.2}
+.local-tf{display:flex;flex-shrink:0;gap:2px;background:#1c1c1c;border-radius:24px;padding:3px;margin-left:auto}
+.local-tf button{border:0;background:transparent;color:#aaa;font-size:17px;font-weight:700;min-height:44px;min-width:52px;padding:6px 8px;border-radius:22px;white-space:nowrap}
+.local-tf button[aria-pressed="true"]{background:#383838;color:#fff}
+.local-tf button:focus-visible{outline:2px solid #38bdf8;outline-offset:-2px}
+#grid:not(.single) .local-tf button{min-width:42px;padding:5px;font-size:15px}
+.local-legend{font-size:11px;min-height:16px}
+.chart{height:245px;width:100%;background:var(--bg)}
+.quote,.status,.log,small{font-size:12px;overflow-wrap:anywhere}
+.status{min-height:32px;color:var(--muted)}
+.quote{min-height:34px}
+.log{color:var(--muted);line-height:1.6}
+a{color:var(--link)}
+#grid.single{grid-template-columns:1fr}
+#grid.single .chart{height:390px}
+@media(min-width:850px){
+#grid:not(.single){grid-template-columns:repeat(3,minmax(0,1fr))}
+.chart{height:310px}
+}
+footer{margin:12px 0;font-size:12px}
+.retry,.clear-stock{min-height:44px;margin:4px 6px 4px 0}
+.cache-settings{margin:8px 0}
+.cache-settings input{max-width:100%;padding:8px}
+.cache-settings button{min-height:40px;margin:3px 0}
+.settings-row{margin:6px 0}
+.good{color:var(--good)}
+.bad{color:var(--bad)}
+
+/* V077 三色背景工具列 */
+.theme-toolbar{
+display:flex;
+align-items:center;
+flex-wrap:wrap;
+gap:6px;
+margin:10px 0;
+}
+.theme-label{
+font-size:14px;
+font-weight:700;
+margin-right:3px;
+}
+.theme-button{
+display:inline-flex;
+align-items:center;
+justify-content:center;
+gap:5px;
+min-height:44px;
+min-width:76px;
+padding:8px 12px;
+font-size:15px;
+font-weight:700;
+border:2px solid;
+border-radius:8px;
+}
+.theme-button[data-theme="white"]{
+background:#FFFFFF;
+color:#24364A;
+border-color:#CBD5E1;
+}
+.theme-button[data-theme="gray"]{
+background:#696C70;
+color:#FFFFFF;
+border-color:#92969C;
+}
+.theme-button[data-theme="dark"]{
+background:#292D32;
+color:#FFFFFF;
+border-color:#565D66;
+}
+.theme-button[aria-pressed="true"]{
+border-color:#38BDF8;
+box-shadow:0 0 0 1px #38BDF8;
+}
+.theme-button[aria-pressed="true"]::before{
+content:"✓";
+}
+.theme-button:focus-visible{
+outline:2px solid #38BDF8;
+outline-offset:3px;
+}
+/* V082 compact: three full-width cards per viewport */
+.compact-more{display:none}
+#grid.compact{grid-template-columns:minmax(0,1fr);gap:4px}
+#grid.compact article{position:relative;padding:4px;display:grid;grid-template-rows:25px 14px 14px minmax(80px,1fr);height:var(--compact-height,220px);min-height:145px;gap:0}
+#grid.compact .stock-head{flex-wrap:nowrap;gap:3px;padding-right:30px;min-width:0}
+#grid.compact h2{font-size:15px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#grid.compact .local-tf{padding:1px;gap:0}
+#grid.compact .local-tf button{font-size:11px;min-height:24px;min-width:28px;padding:2px 4px}
+#grid.compact .local-legend,#grid.compact .quote{font-size:10px;min-height:0;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#grid.compact .chart{height:100%;min-height:0;width:100%}
+#grid.compact .compact-more{display:block;position:absolute;right:4px;top:4px;width:27px;height:25px;padding:0;font-size:17px;line-height:1}
+#grid.compact .stock-details{display:none}
+#grid.compact .details-open{height:auto;grid-template-rows:25px 14px 14px calc(var(--compact-height,220px) - 65px) auto}
+#grid.compact .details-open .stock-details{display:block}
+.layout-toolbar{margin:8px 0}
+.layout-button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:44px;min-width:76px;padding:8px 12px;font-size:15px;font-weight:700;border:2px solid var(--border);border-radius:8px;background:var(--control);color:var(--fg)}
+.layout-button[aria-pressed="true"]{border-color:#38BDF8;box-shadow:0 0 0 1px #38BDF8}
+.layout-button[aria-pressed="true"]::before{content:"✓"}
+.layout-button:focus-visible{outline:2px solid #38BDF8;outline-offset:3px}
+#cols[hidden]{display:none}
+.multi-toggle{font-size:13px;font-weight:700;min-height:36px;padding:4px 8px;white-space:nowrap}
+.multi-toggle[aria-expanded="true"]{border-color:#38BDF8}
+.multi-charts[hidden]{display:none!important}
+.multi-open>.chart,.multi-open>.local-legend,.multi-open>.quote{display:none}
+.multi-charts{display:grid;gap:6px;min-width:0}
+.multi-panel{min-width:0;border-top:1px solid var(--border);padding-top:4px}
+.multi-panel strong{font-size:13px}
+#grid.compact article.multi-open{height:auto;grid-template-rows:25px auto;min-height:0}
+#grid.compact article.multi-open.details-open{grid-template-rows:25px auto auto}
+#grid.compact .multi-panel .chart{height:max(80px,calc(var(--compact-height,220px) - 65px))}
+#grid.compact .multi-toggle{min-height:24px;font-size:10px;padding:1px 3px}
+#grid.compact .stock-head{gap:2px}
+#grid.compact .multi-panel .quote,#grid.compact .multi-panel .local-legend{height:14px}
+/* V086: highlight expanded stock as one group without resizing charts */
+:root{--multi-outline:#C6FF00}
+:root[data-theme="white"]{--multi-outline:#65A30D}
+#grid article.multi-open{outline:3px solid var(--multi-outline);outline-offset:-3px;border-radius:10px}
+#grid article.multi-open .multi-toggle{border-color:var(--multi-outline);box-shadow:inset 0 0 0 1px var(--multi-outline)}
+/* V087 per-chart density control */
+.zoom-bar{display:flex;align-items:center;gap:5px;height:30px;min-width:0;color:var(--muted);font-size:12px}
+.zoom-bar input{flex:1;min-width:0;width:100%;margin:0;padding:0;accent-color:#38BDF8;touch-action:none;cursor:ew-resize}
+.zoom-bar button{padding:0 5px;height:25px;min-width:25px;line-height:1}
+.multi-open>.zoom-bar{display:none}
+#grid.compact article:not(.multi-open){grid-template-rows:25px 14px 14px minmax(60px,1fr) 24px}
+#grid.compact article.details-open:not(.multi-open){grid-template-rows:25px 14px 14px max(60px,calc(var(--compact-height,220px) - 89px)) 24px auto}
+#grid.compact .zoom-bar{height:24px;font-size:10px}
+#grid.compact .zoom-bar button{height:22px}
+#grid.compact .multi-panel .chart{height:max(60px,calc(var(--compact-height,220px) - 89px))}
+.zoom-track{position:relative;flex:1;min-width:0;height:100%;margin:0 13px;touch-action:none}
+.zoom-track:before{content:"";position:absolute;left:0;right:0;top:50%;height:4px;transform:translateY(-50%);background:#89939e;border-radius:4px}
+.zoom-bar .zoom-knob,#grid.compact .zoom-bar .zoom-knob{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:25px;height:25px;min-width:25px;padding:0;border:1px solid #1675a5;border-radius:50%;background:#38BDF8;color:#17212b;font-size:19px;line-height:1;touch-action:none;cursor:ew-resize}
+#grid.compact .zoom-bar .zoom-knob{width:22px;height:22px;min-width:22px;font-size:17px}
+
+/* V091 cloud watchlist */
+.watch-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0}
+.watch-toolbar button{min-height:40px;font-weight:650}
+#watchStatus{font-size:12px;color:var(--muted);margin:4px 0;overflow-wrap:anywhere}
+#watchStatus[data-state="error"]{color:var(--bad);font-weight:650}
+#watchStatus[data-state="online"]{color:var(--good)}
+#watchSettings{border:1px solid var(--border);border-radius:8px;padding:8px;margin:8px 0}
+#watchSettings summary{cursor:pointer;font-weight:650}
+#watchSettings p{font-size:12px;margin:8px 0}
+#watchToken{width:100%;max-width:440px}
+.watch-check{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:38px;height:38px;margin:0;border-radius:6px;cursor:pointer}
+.watch-check input{appearance:auto;-webkit-appearance:checkbox;accent-color:#168645;width:23px;height:23px;margin:0;padding:0;cursor:pointer}
+.watch-check:has(input:checked){background:color-mix(in srgb,#16a34a 16%,transparent)}
+.watch-check:has(input:disabled){cursor:default}
+.watch-check input:disabled{opacity:0.75;cursor:default}
+.watch-check input:focus-visible{outline:2px solid #38bdf8;outline-offset:2px}
+.watch-check[data-pending="true"]{opacity:.5}
+#grid.compact .watch-check{width:25px;height:25px}
+#grid.compact .watch-check input{width:18px;height:18px}
+#grid article[hidden],#watchUndo[hidden],#watchPage[hidden],#watchBack[hidden],#watchToast[hidden]{display:none!important}
+#watchToast{position:fixed;z-index:1000;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);display:flex;align-items:center;gap:8px;background:#263440;color:white;border:1px solid #697b8b;border-radius:10px;padding:9px 12px;box-shadow:0 3px 16px #0005;font-size:13px}
+#watchToast button{color:white;background:#40566a;border-color:#718597;min-height:34px}
+#watchPage{display:flex;align-items:center;gap:6px;font-size:12px}
+
+#watchSelect{min-width:105px;max-width:min(100%,230px);min-height:40px;font-weight:650}
+.watch-list-label{font-weight:650;font-size:13px;margin:0}
+#watchRenamePanel[hidden]{display:none!important}
+#watchNameInput{min-width:100px;max-width:100%;flex:1}
+.watch-hint{font-size:11px;color:var(--muted);margin:4px 0}
+.watch-check{position:relative}
+.watch-badge{position:absolute;top:-2px;right:-3px;background:#484d58;color:#fff;font-size:9px;line-height:12px;padding:0 2px;border-radius:4px;pointer-events:none;font-weight:bold}
+.watch-badge[hidden]{display:none!important}
+#grid.compact .watch-badge{font-size:8px;line-height:10px;top:-3px;right:-4px}
+
+/* V092 search + mobile-friendly all-list popup */
+.stock-search-row{display:flex;gap:6px;align-items:center;margin:8px 0;flex-wrap:wrap}
+#stockSearch{min-width:0;flex:1 1 160px;height:42px;font-size:16px}
+#searchClear,#searchBack{min-height:40px}
+#searchResults{display:grid;max-height:min(48vh,330px);overflow:y:auto;gap:3px;margin:4px 0 8px;border:1px solid var(--border);border-radius:8px;padding:4px}
+#searchResults[hidden],#searchBack[hidden],#watchPickerConnect[hidden]{display:none!important}
+.search-result{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:8px;min-height:45px;width:100%;padding:8px;background:var(--control);border:1px solid transparent}
+.search-result:hover,.search-result:focus-visible{border-color:#38bdf8}
+.search-company{font-size:14px;min-width:0;overflow-wrap:anywhere;font-weight:650}
+.search-code{font-size:12px;flex-shrink:0;color:var(--muted)}
+#searchStatus{color:var(--muted);font-size:12px;margin:3px 0}
+#searchStatus:empty{display:none}
+button.watch-check{appearance:none;border:0;background:none;padding:0}
+.watch-mark{display:inline-flex;align-items:center;justify-content:center;width:23px;height:23px;border-radius:4px;border:2px solid var(--muted);background:var(--control);font-size:19px;color:var(--fg);line-height:1;font-weight:800}
+.watch-check[data-member="true"] .watch-mark{background:#168645;border-color:#168645;color:white}
+.watch-check[data-pending="true"] .watch-mark{opacity:.65}
+.watch-check:focus-visible{outline:2px solid #38bdf8;outline-offset:1px}
+#grid.compact .watch-mark{width:18px;height:18px;font-size:15px}
+#watchPicker{width:min(92vw,400px);max-height:85vh;max-height:85dvh;overflow:auto;border:1px solid var(--border);border-radius:14px;padding:14px;color:var(--fg);background:var(--bg);box-shadow:0 12px 40px #0006}
+#watchPicker::backdrop{background:#0008}
+#watchPicker:not([open]){display:none}
+#watchPicker h2{font-size:20px;margin:0 0 5px;overflow-wrap:anywhere}
+.picker-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.picker-header button{min-width:44px;min-height:40px}
+#watchPickerRows{display:grid;gap:0;margin:10px 0;border-top:1px solid var(--border)}
+.picker-row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;min-height:49px;padding:10px 4px;border-bottom:1px solid var(--border);cursor:pointer}
+.picker-list-name{font-size:16px;font-weight:650;overflow-wrap:anywhere}
+.picker-box{appearance:auto;-webkit-appearance:checkbox;accent-color:#168645;min-width:23px;width:23px;height:23px;padding:0;margin:0}
+.picker-row[data-pending="true"]{opacity:.65}
+#watchPickerStatus{font-size:12px;color:var(--muted);min-height:18px}
+#watchPickerConnect{min-height:42px;width:100%;margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+<h1>台美港股型態觀察站 V0.9.2</h1>
+<p id="listTitle"></p>
+<div class="stock-search-row" role="search">
+<input id="stockSearch" type="search" placeholder="搜尋台股、美股、港股（名稱／代號）" aria-label="搜尋台股、美股、港股" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60">
+<button id="searchClear" type="button">清除</button>
+<button id="searchBack" type="button" hidden>返回原清單</button>
+</div>
+<div id="searchStatus" role="status" aria-live="polite"></div>
+<div id="searchResults" aria-label="股票搜尋結果" hidden></div>
+
+<div class="watch-toolbar" role="group" aria-label="自選股">
+<label class="watch-list-label" for="watchSelect">自選清單</label>
+<select id="watchSelect" aria-label="選擇自選股清單"></select>
+<button id="watchRename" type="button">重新命名</button>
+<button id="watchOpen" type="button">開啟 List 1（未同步）</button>
+<button id="watchBack" type="button" hidden>返回原清單</button>
+<button id="watchRefresh" type="button">同步自選股</button>
+<div id="watchPage" hidden><button id="watchPrev" type="button" aria-label="自選股上一頁">上一頁</button><span id="watchPageLabel"></span><button id="watchNext" type="button" aria-label="自選股下一頁">下一頁</button></div>
+</div>
+<div id="watchRenamePanel" class="watch-toolbar" hidden>
+<input id="watchNameInput" maxlength="30" aria-label="新的清單名稱" placeholder="輸入清單名稱">
+<button id="watchRenameSave" type="button">儲存名稱</button>
+<button id="watchRenameCancel" type="button">取消</button>
+</div>
+<p class="watch-hint">點選股票旁的勾選框，直接管理五個清單。</p>
+<p id="watchStatus" role="status" aria-live="polite">自選股尚未連線</p>
+<details id="watchSettings">
+<summary>私人自選股連線設定</summary>
+<p>使用只限私人 tw_vol_watchlist Repository、Contents 讀寫的 GitHub fine-grained token。憑證不會放入網站原始碼、網址或雲端名單，也不會傳給行情服務。未連線時，僅顯示本機最近同步的名單，不能修改。</p>
+<input id="watchToken" type="password" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="GitHub fine-grained token" aria-label="GitHub 自選股專用 Token">
+<div><label><input id="watchRemember" type="checkbox">記住此瀏覽器（跨分頁、重新開啟仍可用）</label></div>
+<p>預設僅保留在本頁記憶體。勾選後以 Web Crypto 加密保存於此瀏覽器，最長 90 天或至 Token 失效。加密保存不防止同網站惡意程式讀取憑證，只在自己的私人裝置使用；可點中斷連線清除記住的授權。不同瀏覽器、無痕模式及不同裝置需各自授權。</p>
+<div class="settings-row"><button id="watchConnect" type="button">連線並同步</button> <button id="watchDisconnect" type="button">中斷連線</button> <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">建立專用 Token ↗</a></div>
+</details>
+
+
+<div class="theme-toolbar" role="group" aria-label="背景顏色">
+<span class="theme-label">背景</span>
+<button type="button" class="theme-button" data-theme="white" aria-pressed="false">白色</button>
+<button type="button" class="theme-button" data-theme="gray" aria-pressed="false">中灰</button>
+<button type="button" class="theme-button" data-theme="dark" aria-pressed="false">深灰</button>
+</div>
+
+<button id="copyLink">複製全站設定連結</button>
+<select id="tf" aria-label="週期">
+<option value="D">日K</option>
+<option value="W">週K</option>
+<option value="M">月K</option>
+</select>
+<select id="range" aria-label="期間">
+<option value="3">3個月</option>
+<option value="6">半年</option>
+<option value="12">一年</option>
+<option value="24">兩年</option>
+</select>
+<select id="cols" aria-label="排列" hidden>
+<option value="2">雙欄</option>
+<option value="1">單欄</option>
+<option value="compact">精簡三圖</option>
+</select>
+<div class="theme-toolbar layout-toolbar" role="group" aria-label="排列方式">
+<span class="theme-label">排列</span>
+<button type="button" class="layout-button" data-layout="1" aria-pressed="false">單欄</button>
+<button type="button" class="layout-button" data-layout="2" aria-pressed="false">雙欄</button>
+<button type="button" class="layout-button" data-layout="compact" aria-pressed="false">精簡三圖</button>
+</div>
+<br>
+<label><input type="checkbox" id="ma" checked>均線</label>
+<label><input type="checkbox" id="vol" checked>成交量</label>
+<button id="reload">重新載入</button>
+<details class="cache-settings">
+<summary>行情快取與 API Token 設定</summary>
+<p>Token 僅儲存在此瀏覽器，不寫入 GitHub 或分享網址。請勿在共用裝置儲存。</p>
+<input id="token" type="password" autocomplete="off" placeholder="FinMind API Token">
+<div class="settings-row">
+<button id="saveToken">儲存 Token</button>
+<button id="clearToken">移除 Token</button>
+</div>
+<div class="settings-row">
+認證方式：
+<select id="authMode">
+<option value="query">參數模式（建議）</option>
+<option value="header">Header 模式</option>
+</select>
+</div>
+<label><input type="checkbox" id="fallback" checked>允許匿名備援</label>
+<div class="settings-row">
+<button id="testToken">測試 Token 有效性</button>
+<button id="resume">解除暫停並重試</button>
+</div>
+<p id="apiState" role="status"></p>
+<p id="testResult" role="status"></p>
+<p id="apiLog" class="log"></p>
+<small>參數模式會將 Token 傳送至 FinMind API 的請求網址，可能出現在網路診斷或服務端紀錄中，但不會放入本站分享連結。</small>
+</details>
+<p id="summary" role="status">準備載入…</p>
+<small id="legend"></small>
+</header>
+<main id="grid"></main>
+<dialog id="watchPicker" aria-labelledby="watchPickerTitle">
+<div class="picker-header"><h2 id="watchPickerTitle">股票自選清單</h2><button type="button" id="watchPickerClose">完成</button></div>
+<p id="watchPickerStatus" role="status" aria-live="polite"></p>
+<div id="watchPickerRows"></div>
+<button id="watchPickerConnect" type="button" hidden>連線私人自選股</button>
+</dialog>
+
+<div id="watchToast" role="status" aria-live="polite" hidden><span id="watchToastText"></span><button id="watchUndo" type="button" hidden>復原</button></div>
+<footer>
+資料：台美股 FinMind；港股 東方財富／騰訊公開行情（一般港股以港幣計價，成交量依來源口徑）。未還原權息，盤中及盤後可能延遲。週/月K由日行情合成，最新一根可能未完成。均線依所選週期計算，資料不足時不顯示。
+圖表：<a href="https://www.tradingview.com/">TradingView</a> Lightweight Charts。搜尋：FinMind、東方財富及騰訊公開股票目錄；繁簡字比對採用 <a href="https://github.com/BYVoid/OpenCC" target="_blank" rel="noopener noreferrer">OpenCC</a>（Apache-2.0）。
+</footer>
+<script>
+'use strict';
+
+const $=id=>document.getElementById(id);
+const up='#d64a4a';
+const DAY=86400000;
+const params=new URLSearchParams(location.search);
+const defaults=['2330','2303','2317','2409','2408','2344'];
+
+/* V077 三色背景與K線配色 */
+
+const THEMEKEY='tsv.display.theme';
+
+const THEMES={
+white:{
+bg:'#FFFFFF',
+fg:'#24364A',
+border:'#CBD5E1',
+grid:'#E5E7EB',
+muted:'#526477',
+control:'#F1F5F9',
+link:'#245D9B',
+good:'#15803D',
+bad:'#B91C1C',
+down:'#696C70'
+},
+gray:{
+bg:'#696C70',
+fg:'#FFFFFF',
+border:'#92969C',
+grid:'#808388',
+muted:'#F1F5F9',
+control:'#56595E',
+link:'#BAE6FD',
+good:'#BBF7D0',
+bad:'#FECACA',
+down:'#7DD3FC'
+},
+dark:{
+bg:'#292D32',
+fg:'#F1F5F9',
+border:'#565D66',
+grid:'#494F57',
+muted:'#CBD5E1',
+control:'#363B42',
+link:'#7DD3FC',
+good:'#86EFAC',
+bad:'#FCA5A5',
+down:'#21916D'
+}
+};
+
+function validTheme(name){
+return Object.prototype.hasOwnProperty.call(THEMES,name);
+}
+
+let currentTheme='white';
+
+try{
+const saved=localStorage.getItem(THEMEKEY);
+if(validTheme(saved))currentTheme=saved;
+}catch{}
+
+function theme(){
+return THEMES[currentTheme];
+}
+
+function chartThemeOptions(){
+const t=theme();
+
+return {
+layout:{
+background:{type:'solid',color:t.bg},
+textColor:t.fg,
+fontSize:10
+},
+grid:{
+vertLines:{color:t.grid},
+horzLines:{color:t.grid}
+},
+rightPriceScale:{
+borderColor:t.border
+},
+leftPriceScale:{
+borderColor:t.border
+},
+timeScale:{
+borderColor:t.border
+},
+crosshair:{
+vertLine:{
+color:t.muted,
+labelBackgroundColor:'#475569'
+},
+horzLine:{
+color:t.muted,
+labelBackgroundColor:'#475569'
+}
+}
+};
+}
+
+function applyTheme(name,save=true){
+if(!validTheme(name))name='white';
+
+currentTheme=name;
+const t=theme();
+const root=document.documentElement;
+
+root.dataset.theme=name;
+
+Object.entries(t).forEach(([key,value])=>{
+if(key!=='down'){
+root.style.setProperty('--'+key,value);
+}
+});
+
+document.querySelectorAll('.theme-button').forEach(btn=>{
+btn.setAttribute(
+'aria-pressed',
+String(btn.dataset.theme===name)
+);
+});
+
+updateLegend();
+
+/* 更新所有已建立的圖表，不重新請求行情 */
+for(const s of [...stockPool.values()].flatMap(s=>[s,...(s.extra||[])])){
+if(!s.chart)continue;
+
+const visible=s.chart.timeScale().getVisibleLogicalRange();
+
+s.chart.applyOptions(chartThemeOptions());
+
+s.candles.applyOptions({
+upColor:up,
+downColor:t.down,
+wickUpColor:up,
+wickDownColor:t.down,
+borderVisible:false
+});
+
+renderOne(s,false);
+
+/* 保留使用者目前的觀看位置 */
+if(visible){
+s.chart.timeScale().setVisibleLogicalRange(visible);
+}
+}
+
+if(save){
+try{
+localStorage.setItem(THEMEKEY,name);
+}catch{}
+}
+}
+
+/* 股票清單 */
+
+const names=new Map([
+['2330','台積電'],['2303','聯電'],
+['2317','鴻海'],['2409','友達'],
+['2408','南亞科'],['2344','華邦電'],
+['3037','欣興'],['2313','華通'],
+['3044','健鼎'],['2368','金像電'],
+['3189','景碩'],['8046','南電'],
+['2383','台光電'],['2890','永豐金']
+]);
+
+const input=params.has('stocks')
+?params.get('stocks').split(/[\s,，、;]+/)
+:defaults;
+
+/* 明確使用 .HK／HK: 前綴，避免與台股代號混淆 */
+function canonicalId(x){
+ x=x.trim().toUpperCase();
+ const hk=/^(?:(\d{1,5})\.HK|HK:?(\d{1,5}))$/.exec(x);
+ if(!hk)return x;
+ return String(Number(hk[1]||hk[2])).padStart(4,'0')+'.HK';
+}
+const isHK=id=>/^\d{4,5}\.HK$/.test(id)&&Number(id.split('.')[0])>0;
+const validId=x=>isHK(x)||/^(?:\d{4,6}[A-Z]?|[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?)$/.test(x);
+const isUS=id=>/^[A-Z]/.test(id);
+const isTW=id=>!isHK(id)&&!isUS(id);
+const hkCode=id=>id.split('.')[0].padStart(5,'0');
+const valid=[...new Set(input.map(canonicalId).filter(validId))];
+for(const [id,name] of Object.entries({'1810.HK':'小米集團','9988.HK':'阿里巴巴','0700.HK':'騰訊控股','3690.HK':'美團','9618.HK':'京東集團','9888.HK':'百度集團','1211.HK':'比亞迪股份','0981.HK':'中芯國際','9999.HK':'網易','1024.HK':'快手'}))names.set(id,name);
+for(const [id,name] of Object.entries({AAPL:'Apple',AXP:'American Express',KO:'Coca-Cola',GOOGL:'Alphabet A',BAC:'Bank of America',CVX:'Chevron',OXY:'Occidental Petroleum',MCO:'Moody’s',CB:'Chubb',GOOG:'Alphabet C'}))names.set(id,name);
+
+
+
+/* V091: five cloud lists. List 1 remains compatible with V090. */
+const WATCH_REPO='Jensonchi5698/tw_vol_watchlist';
+const WATCH_BASE='https://api.github.com/repos/'+WATCH_REPO;
+const WATCH_PATH=WATCH_BASE+'/contents/watchlist.json';
+const WATCH_META_PATH=WATCH_BASE+'/contents/watchlists091.json';
+const WATCH_CACHE='tsv.watchlists.snapshot.v1';
+const WATCH_ACTIVE='tsv.watchlists.active.v1';
+const LIST_LIMIT=100;
+const WATCH_IDS=[1,2,3,4,5];
+let watchToken='',watchIo=false,watchProcessing=false,watchError='',watchLastAction=null,watchToastTimer=0;
+let watchRemembered=false,watchAuthEpoch=0;
+const watchPending=new Map();
+function validListId(v){return WATCH_IDS.includes(Number(v))?Number(v):1;}
+function initialListId(){
+ if(params.has('list'))return validListId(params.get('list'));
+ try{return validListId(localStorage.getItem(WATCH_ACTIVE));}catch{return 1;}
+}
+let activeWatchId=initialListId(),watchAll=null,watchSnap=null;
+function listLabel(id){
+ return watchAll?.lists.find(l=>l.id===id)?.name||'List '+id;
+}
+function listEntries(id){return watchAll?.lists.find(l=>l.id===id)?.stocks||[];}
+function watchMap(){return new Map((watchSnap?.stocks||[]).map(s=>[s.id,s]));}
+function deriveWatchSnap(){watchSnap=watchAll?{at:watchAll.at,stocks:listEntries(activeWatchId)}:null;}
+function cleanListName(value){
+ if(typeof value!=='string'||!value.trim()||value.trim().length>30)throw Error('清單名稱需為 1 至 30 個字元');
+ return value.trim();
+}
+function parseWatch(data){
+ if(!data||data.version!==1||!Array.isArray(data.stocks)||data.stocks.length>5000)throw Error('自選股資料格式不正確，未改動雲端檔案');
+ const out=[], seen=new Set();
+ for(const item of data.stocks){
+  if(!item||typeof item.id!=='string'||typeof item.name!=='string')throw Error('自選股資料格式不正確');
+  const id=canonicalId(item.id);
+  if(!validId(id)||seen.has(id))throw Error('自選股代號無效或重複，請先修正雲端資料');
+  seen.add(id);out.push({id,name:item.name.trim().slice(0,60)});
+ }
+ return out;
+}
+
+function parseMeta(data){
+ if(!data||data.version!==1||!Array.isArray(data.lists)||data.lists.length!==5)throw Error('五個自選股清單格式不正確，沒有修改雲端資料');
+ const seen=new Set();
+ const lists=data.lists.map(l=>{
+  if(!l||!WATCH_IDS.includes(l.id)||seen.has(l.id))throw Error('自選股清單 ID 無效或重複');
+  seen.add(l.id);const name=cleanListName(l.name);
+  if(l.id===1){
+   if(l.stocksFile!=='watchlist.json')throw Error('List 1 的資料來源不正確');
+   return {id:1,name,stocksFile:'watchlist.json'};
+  }
+  return {id:l.id,name,stocks:parseWatch({version:1,stocks:l.stocks})};
+ }).sort((a,b)=>a.id-b.id);
+ return {version:1,lists};
+}
+function parseSnapshot(data){
+ if(!data||data.version!==1||!Array.isArray(data.lists)||data.lists.length!==5)throw Error('本機清單格式無效');
+ const seen=new Set();
+ return data.lists.map(l=>{
+  if(!l||!WATCH_IDS.includes(l.id)||seen.has(l.id))throw Error('本機清單 ID 無效');
+  seen.add(l.id);
+  return {id:l.id,name:cleanListName(l.name),stocks:parseWatch({version:1,stocks:l.stocks})};
+ }).sort((a,b)=>a.id-b.id);
+}
+function readWatchCache(){
+ try{
+  const stored=JSON.parse(localStorage.getItem(WATCH_CACHE)||'null');
+  if(!stored||stored.repo!==WATCH_REPO||!Number.isFinite(stored.at))return null;
+  return {at:stored.at,lists:parseSnapshot(stored)};
+ }catch{return null;}
+}
+watchAll=readWatchCache();deriveWatchSnap();
+function watchStamp(ms){return new Date(ms).toLocaleString('zh-TW',{hour12:false});}
+
+/* Browser opt-in vault: AES-GCM with non-extractable Web Crypto key in IndexedDB.
+   The same-origin runtime must be trusted; encryption at rest is not XSS protection. */
+const WATCH_VAULT_DB='tsv.watchlist.credentials.v1';
+const WATCH_VAULT_KEY='github-watchlist';
+const WATCH_AUTH_EVENT='tsv.watchlist.auth-event.v1';
+const WATCH_LEGACY_SESSION='tsv.watchlist.session.v1';
+const WATCH_VAULT_AGE=90*24*60*60*1000;
+const watchAAD=new TextEncoder().encode('tsv-v091:'+WATCH_REPO);
+function legacyToken(){
+ try{return sessionStorage.getItem(WATCH_LEGACY_SESSION)||'';}catch{return '';}
+}
+function clearLegacyToken(){
+ try{sessionStorage.removeItem(WATCH_LEGACY_SESSION);}catch{}
+}
+function getAuthTombstone(){
+ try{const v=JSON.parse(localStorage.getItem(WATCH_AUTH_EVENT)||'null');return Number(v?.at)||0;}catch{return 0;}
+}
+function broadcastWatchLogout(){
+ try{localStorage.setItem(WATCH_AUTH_EVENT,JSON.stringify({at:Date.now(),nonce:Math.random().toString(36).slice(2)}));}catch{}
+}
+function openWatchVault(){
+ return new Promise((resolve,reject)=>{
+  if(!window.indexedDB||!window.crypto?.subtle){reject(Error('瀏覽器不支援加密保存'));return;}
+  let finished=false;
+  const finish=(err,db)=>{if(finished){if(db)db.close();return;}finished=true;clearTimeout(timer);err?reject(err):resolve(db);};
+  const timer=setTimeout(()=>finish(Error('本機憑證儲存逾時')),5000);
+  try{
+   const req=indexedDB.open(WATCH_VAULT_DB,1);
+   req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('vault'))req.result.createObjectStore('vault');};
+   req.onsuccess=()=>finish(null,req.result);
+   req.onerror=()=>finish(Error('無法開啟本機憑證儲存'));
+   req.onblocked=()=>finish(Error('本機憑證儲存被其他分頁阻擋'));
+  }catch{finish(Error('無法開啟本機憑證儲存'));}
+ });
+}
+async function watchVaultOp(mode,act){
+ const db=await openWatchVault();
+ try{
+  return await new Promise((resolve,reject)=>{
+   let val;
+   const tx=db.transaction('vault',mode);
+   tx.oncomplete=()=>resolve(val);
+   tx.onabort=tx.onerror=()=>reject(Error('本機憑證儲存失敗'));
+   try{
+    const req=act(tx.objectStore('vault'));
+    req.onsuccess=()=>{val=req.result;};
+    req.onerror=()=>reject(Error('本機憑證儲存失敗'));
+   }catch(e){try{tx.abort();}catch{}reject(e);}
+  });
+ }finally{db.close();}
+}
+async function clearWatchVault(){
+ try{await watchVaultOp('readwrite',s=>s.delete(WATCH_VAULT_KEY));return true;}catch{return false;}
+}
+async function saveWatchVault(token){
+ try{
+  const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:watchAAD},key,new TextEncoder().encode(token));
+  const savedAt=Date.now();
+  await watchVaultOp('readwrite',s=>s.put({version:1,key,iv,encrypted,savedAt,expiresAt:savedAt+WATCH_VAULT_AGE},WATCH_VAULT_KEY));
+  // Ensure structured-cloned non-extractable key can actually be read and used in this browser.
+  const check=await readWatchVault();
+  if(check!==token){await clearWatchVault();return false;}
+  return true;
+ }catch{await clearWatchVault();return false;}
+}
+async function readWatchVault(){
+ try{
+  const record=await watchVaultOp('readonly',s=>s.get(WATCH_VAULT_KEY));
+  if(!record)return '';
+  if(record.version!==1||record.savedAt<=getAuthTombstone()||record.expiresAt<=Date.now()||!record.key||record.key.extractable!==false){
+   await clearWatchVault();return '';
+  }
+  const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:record.iv,additionalData:watchAAD},record.key,record.encrypted);
+  const token=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+  if(!token.startsWith('github_pat_')){await clearWatchVault();return '';}
+  return token;
+ }catch{return '';}
+}
+async function watchRequest(url,token,method='GET',body){
+ const ctrl=new AbortController();
+ const timer=setTimeout(()=>ctrl.abort(),15000);
+ try{
+  const res=await fetch(url,{
+   method,mode:'cors',cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',
+   headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28',...(body?{'Content-Type':'application/json'}:{})},
+   ...(body?{body:JSON.stringify(body)}:{}),signal:ctrl.signal
+  });
+  if(!res.ok){
+   const e=Error(({401:'憑證已失效或輸入錯誤',403:'無足夠權限或暫時受到 GitHub 限制',404:'找不到私人資料庫或尚未授權',409:'雲端名單同時被更新',422:'GitHub 未接受此變更',429:'GitHub 目前限制請求頻率'})[res.status]||('GitHub 回應錯誤 '+res.status));
+   e.status=res.status;throw e;
+  }
+  return await res.json();
+ }catch(e){
+  if(e.name==='AbortError')throw Error('雲端連線逾時，請重新同步');
+  if(e instanceof TypeError)throw Error('無法連線至 GitHub，請檢查網路');
+  throw e;
+ }finally{clearTimeout(timer);}
+}
+function b64Text(s){
+ return new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+}
+function textB64(s){
+ const a=new TextEncoder().encode(s);let binary='';
+ for(const b of a)binary+=String.fromCharCode(b);
+ return btoa(binary);
+}
+
+async function readWatchDoc(path,token){
+ const result=await watchRequest(path+'?ref=main',token);
+ if(result.type!=='file'||result.encoding!=='base64'||typeof result.content!=='string'||!result.sha)throw Error('無法讀取自選股資料格式');
+ return {sha:result.sha,data:JSON.parse(b64Text(result.content))};
+}
+async function readWatchCloud(token){
+ const [primary,meta]=await Promise.all([readWatchDoc(WATCH_PATH,token),readWatchDoc(WATCH_META_PATH,token)]);
+ return {primary:{sha:primary.sha,stocks:parseWatch(primary.data)},meta:{sha:meta.sha,doc:parseMeta(meta.data)}};
+}
+function snapshotFromCloud(cloud){
+ return cloud.meta.doc.lists.map(l=>({id:l.id,name:l.name,stocks:l.id===1?cloud.primary.stocks:l.stocks}));
+}
+function rememberNames(lists){
+ for(const l of lists)for(const row of l.stocks)if(row.name&&!names.get(row.id))names.set(row.id,row.name);
+}
+function storeWatchSnapshot(lists){
+ watchAll={at:Date.now(),lists};
+ deriveWatchSnap();rememberNames(lists);
+ try{localStorage.setItem(WATCH_CACHE,JSON.stringify({repo:WATCH_REPO,version:1,at:watchAll.at,lists}));}catch{}
+ watchError='';updateWatchUi();
+}
+function watchStatusText(){
+ const name=listLabel(activeWatchId);
+ const saved=watchRemembered?'｜已記住此瀏覽器':'';
+ if(watchIo)return '正在連線／同步自選股…';
+ if(watchProcessing||watchPending.size)return '正在儲存自選股…（雲端確認中）';
+ if(watchError)return '同步未完成：'+watchError+(watchSnap?'｜顯示上次確認的名單':'')+saved;
+ if(watchToken&&watchSnap)return '已同步雲端｜'+name+' '+watchSnap.stocks.length+' 檔｜'+watchStamp(watchSnap.at)+saved;
+ if(watchSnap)return '尚未連線｜'+name+'｜本機上次同步 '+watchStamp(watchSnap.at)+'｜僅供辨識'+saved;
+ return '未連線｜尚無自選股資料，請先完成私人自選股連線'+saved;
+}
+function watchKey(listId,id){return listId+':'+id;}
+
+/* V092 all-list membership picker. The button never changes membership itself. */
+let pickerStock=null;
+const pickerRows=new Map();
+function membershipsFor(id){
+ const result=[];
+ if(!watchAll)return result;
+ for(const l of watchAll.lists)if(l.stocks.some(s=>s.id===id))result.push(l.id);
+ return result;
+}
+function shownMembership(id,listId){
+ const pending=watchPending.get(watchKey(listId,id));
+ return pending?pending.add:listEntries(listId).some(r=>r.id===id);
+}
+function applyWatchControl(s){
+ if(!s.watchButton)return;
+ const groups=WATCH_IDS.filter(id=>shownMembership(s.id,id));
+ const pending=WATCH_IDS.some(id=>watchPending.has(watchKey(id,s.id)));
+ s.watchButton.dataset.member=String(groups.length>0);
+ s.watchButton.dataset.pending=String(pending);
+ s.watchMark.textContent=groups.length?'✓':watchAll?'':'–';
+ s.watchBadge.hidden=groups.length<2;
+ s.watchBadge.textContent=String(groups.length);
+ const desc=watchAll?(groups.length?'已加入 '+groups.map(listLabel).join('、'):'尚未加入任何清單'):'尚未同步自選股';
+ s.watchButton.title=desc+'；點選管理五個清單';
+ s.watchButton.setAttribute('aria-label',s.id+' 自選股清單管理，'+desc);
+ s.watchButton.setAttribute('aria-expanded',String(pickerStock?.id===s.id));
+}
+function createPickerRows(){
+ if(pickerRows.size)return;
+ for(const id of WATCH_IDS){
+  const label=document.createElement('label');label.className='picker-row';
+  const text=document.createElement('span');text.className='picker-list-name';
+  const box=document.createElement('input');box.type='checkbox';box.className='picker-box';
+  box.onchange=()=>{if(!pickerStock){syncWatchPicker();return;}requestWatch(pickerStock.id,pickerStock.name,box.checked,id);};
+  label.append(text,box);$('watchPickerRows').append(label);
+  pickerRows.set(id,{label,text,box});
+ }
+}
+function syncWatchPicker(){
+ if(!pickerStock)return;
+ createPickerRows();
+ $('watchPickerTitle').textContent=pickerStock.id+(pickerStock.name?' '+pickerStock.name:'');
+ let count=0,pendingCount=0;
+ for(const [id,item] of pickerRows){
+  const pending=watchPending.get(watchKey(id,pickerStock.id));
+  item.text.textContent=id+' · '+listLabel(id);
+  item.box.checked=shownMembership(pickerStock.id,id);
+  item.box.indeterminate=!watchAll&&!pending;
+  if(item.box.checked)count++;
+  if(pending)pendingCount++;
+  item.box.disabled=!watchToken||watchIo||!!pending;
+  item.box.setAttribute('aria-label',pickerStock.id+' '+listLabel(id));
+  item.label.dataset.pending=String(!!pending);
+ }
+ $('watchPickerStatus').textContent=pendingCount?'正在同步 '+pendingCount+' 組清單…':watchIo?'正在同步自選股…':watchError?'同步未完成：'+watchError:watchToken?'已同步｜已加入 '+count+' 組清單':watchAll?'尚未連線｜上次同步加入 '+count+' 組（僅供辨識）':'尚未同步自選股，請先連線';
+ $('watchPickerConnect').hidden=!!watchToken;
+}
+function openWatchPicker(s){
+ pickerStock=s;
+ syncWatchPicker();applyWatchControl(s);
+ const dialog=$('watchPicker');
+ if(!dialog.open){
+  if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
+ }
+}
+function clearWatchPicker(){
+ const s=pickerStock;pickerStock=null;
+ if(s)applyWatchControl(s);
+}
+function closeWatchPicker(){
+ const dialog=$('watchPicker');
+ if(typeof dialog.close==='function'&&dialog.open)dialog.close();else dialog.removeAttribute('open');
+ clearWatchPicker();
+}
+
+let watchSelectSignature='';
+function updateWatchUi(){
+ const map=watchMap(),name=listLabel(activeWatchId),busy=watchIo||watchProcessing||watchPending.size>0;
+ const labels=WATCH_IDS.map(id=>({id,text:id+' · '+listLabel(id)+(watchAll?'（'+listEntries(id).length+'）':'')}));
+ const signature=JSON.stringify(labels);
+ if(signature!==watchSelectSignature){
+  $('watchSelect').replaceChildren(...labels.map(l=>{const opt=document.createElement('option');opt.value=String(l.id);opt.textContent=l.text;return opt;}));
+  watchSelectSignature=signature;
+ }
+ $('watchSelect').value=String(activeWatchId);
+ $('watchSelect').disabled=busy;
+ $('watchOpen').textContent='開啟 '+name+'（'+(watchSnap?map.size:'未同步')+'）';
+ $('watchRename').disabled=busy||!watchToken||!watchAll;
+ $('watchRenameSave').disabled=busy||!watchToken;
+ $('watchStatus').textContent=watchStatusText();
+ $('watchStatus').dataset.state=watchError?'error':watchToken&&!busy?'online':'offline';
+ $('watchConnect').disabled=busy;
+ $('watchDisconnect').disabled=busy||(!watchToken&&!watchRemembered);
+ $('watchRefresh').disabled=busy;
+ $('watchToken').disabled=watchIo;
+ $('watchRemember').disabled=busy;
+ for(const s of stockPool.values())applyWatchControl(s);
+ syncWatchView();syncWatchPicker();
+}
+function switchWatchList(id){
+ if(watchIo||watchProcessing||watchPending.size){updateWatchUi();return;}
+ activeWatchId=validListId(id);watchPage=0;deriveWatchSnap();
+ try{localStorage.setItem(WATCH_ACTIVE,String(activeWatchId));}catch{}
+ $('watchRenamePanel').hidden=true;
+ updateWatchUi();
+ if(showingWatch)window.scrollTo({top:0,behavior:'auto'});
+}
+function watchToast(msg,undo=null){
+ clearTimeout(watchToastTimer);watchLastAction=undo;
+ $('watchToastText').textContent=msg;$('watchUndo').hidden=!undo;$('watchToast').hidden=false;
+ watchToastTimer=setTimeout(()=>{$('watchToast').hidden=true;watchLastAction=null;},undo?10000:6000);
+}
+async function connectWatch(value,remember=false,options={}){
+ if(watchIo||watchProcessing)return;
+ const token=String(value||'').trim();
+ $('watchToken').value='';
+ if(!token.startsWith('github_pat_')){watchError='請使用專用 fine-grained token（github_pat_ 開頭）';$('watchSettings').open=true;updateWatchUi();return;}
+ const epoch=watchAuthEpoch;
+ watchIo=true;watchError='';watchToken='';updateWatchUi();
+ try{
+  const repo=await watchRequest(WATCH_BASE,token);
+  if(repo.private!==true||String(repo.full_name||'').toLowerCase()!==WATCH_REPO.toLowerCase()){
+   const e=Error('資料庫不是指定的私人 Repository，已停止連線');e.hardAuth=true;throw e;
+  }
+  const data=await readWatchCloud(token);
+  if(epoch!==watchAuthEpoch)return;
+  watchToken=token;storeWatchSnapshot(snapshotFromCloud(data));$('watchSettings').open=false;
+  if(options.restore){watchRemembered=true;}
+  else if(options.legacy){watchRemembered=false;}
+  else if(remember){
+   watchRemembered=await saveWatchVault(token);
+   if(epoch!==watchAuthEpoch){await clearWatchVault();watchToken='';watchRemembered=false;return;}
+   if(!watchRemembered)watchToast('此瀏覽器無法加密保存憑證，本次仍已連線');
+  }else{
+   const had=watchRemembered;watchRemembered=false;
+   const cleared=await clearWatchVault();
+   if(had&&!cleared){broadcastWatchLogout();watchToast('本機授權未能清除，請檢查瀏覽器網站資料');}
+  }
+  $('watchRemember').checked=watchRemembered;
+  if(watchRemembered)watchToast('已連線，已記住此瀏覽器');
+  else if(options.legacy)watchToast('已使用舊分頁授權，可開啟設定勾選記住此瀏覽器');
+  else if(!remember)watchToast('已連線私人自選股');
+ }catch(e){
+  if(epoch!==watchAuthEpoch)return;
+  watchToken='';watchError=e.message;$('watchSettings').open=true;
+  if(e.status===401||e.hardAuth){await clearWatchVault();clearLegacyToken();watchRemembered=false;$('watchRemember').checked=false;}
+ }finally{watchIo=false;updateWatchUi();}
+}
+async function restoreWatch(showForm=false){
+ if(watchIo||watchProcessing||watchToken)return;
+ const epoch=watchAuthEpoch;watchIo=true;updateWatchUi();
+ const saved=await readWatchVault();
+ watchIo=false;
+ if(epoch!==watchAuthEpoch){updateWatchUi();return;}
+ if(saved){watchRemembered=true;$('watchRemember').checked=true;await connectWatch(saved,true,{restore:true});}
+ else{
+  watchRemembered=false;
+  const legacy=legacyToken();
+  if(legacy)await connectWatch(legacy,false,{legacy:true});
+  else{updateWatchUi();if(showForm){$('watchSettings').open=true;$('watchToken').focus();}}
+ }
+}
+async function watchAuthFailed(e){
+ if(e.status===401||e.hardAuth){
+  watchToken='';watchRemembered=false;clearLegacyToken();await clearWatchVault();
+  $('watchRemember').checked=false;$('watchSettings').open=true;
+ }
+}
+async function refreshWatch(){
+ if(watchIo||watchProcessing||watchPending.size)return;
+ if(!watchToken){await restoreWatch(true);return;}
+ const token=watchToken,epoch=watchAuthEpoch;
+ watchIo=true;watchError='';updateWatchUi();
+ try{
+  const data=await readWatchCloud(token);
+  if(epoch===watchAuthEpoch)storeWatchSnapshot(snapshotFromCloud(data));
+ }catch(e){if(epoch===watchAuthEpoch){await watchAuthFailed(e);watchError=e.message;}}
+ finally{watchIo=false;updateWatchUi();}
+}
+function requestWatch(id,name,add,listId=activeWatchId){
+ const key=watchKey(listId,id);
+ if(!watchToken||watchIo||!WATCH_IDS.includes(listId)||watchPending.has(key)){updateWatchUi();return;}
+ watchPending.set(key,{key,listId,id,name:String(name||'').trim().slice(0,60),add:!!add});
+ watchError='';updateWatchUi();processWatch();
+}
+async function putWatchDoc(path,token,sha,data,message){
+ if(watchToken!==token)throw Error('自選股已中斷連線');
+ return await watchRequest(path,token,'PUT',{message,content:textB64(JSON.stringify(data,null,2)+'\n'),sha,branch:'main'});
+}
+async function writeWatchChange(op,token){
+ for(let attempt=0;attempt<3;attempt++){
+  const latest=await readWatchCloud(token);
+  const list=latest.meta.doc.lists.find(l=>l.id===op.listId);
+  const rows=op.listId===1?latest.primary.stocks:list.stocks;
+  const existed=rows.find(s=>s.id===op.id);
+  if(!!existed===op.add)return {lists:snapshotFromCloud(latest),undo:null};
+  const changed=op.add?[...rows,{id:op.id,name:op.name}]:rows.filter(s=>s.id!==op.id);
+  if(changed.length>5000)throw Error('此清單已達容量上限');
+  try{
+   const message=(op.add?'Add ':'Remove ')+'watchlist stock (List '+op.listId+')';
+   if(op.listId===1){
+    await putWatchDoc(WATCH_PATH,token,latest.primary.sha,{version:1,stocks:changed},message);
+    latest.primary.stocks=changed;
+   }else{
+    list.stocks=changed;
+    await putWatchDoc(WATCH_META_PATH,token,latest.meta.sha,latest.meta.doc,message);
+   }
+   return {lists:snapshotFromCloud(latest),undo:{listId:op.listId,id:op.id,name:existed?.name||op.name,add:!!existed}};
+  }catch(e){if((e.status===409||e.status===422)&&attempt<2)continue;throw e;}
+ }
+ throw Error('雲端資料正在被更新，請再試一次');
+}
+async function processWatch(){
+ if(watchProcessing)return;
+ watchProcessing=true;updateWatchUi();
+ try{
+  while(watchPending.size&&watchToken){
+   const op=watchPending.values().next().value,token=watchToken;
+   try{
+    const result=await writeWatchChange(op,token);
+    watchPending.delete(op.key);storeWatchSnapshot(result.lists);
+    watchToast((op.add?'已加入':'已移除')+' '+op.id+'｜'+listLabel(op.listId)+'｜雲端已確認',result.undo);
+   }catch(e){
+    watchPending.delete(op.key);await watchAuthFailed(e);
+    let confirmed=false;
+    if(watchToken){
+     try{const latest=await readWatchCloud(watchToken);storeWatchSnapshot(snapshotFromCloud(latest));confirmed=listEntries(op.listId).some(s=>s.id===op.id)===op.add;}
+     catch(f){await watchAuthFailed(f);}
+    }
+    if(confirmed)watchToast(op.id+'｜雲端名單已讀回確認');
+    else{watchError=e.message+'，請重新同步確認';watchToast(op.id+'：未確認寫入，請重新同步');}
+   }
+   updateWatchUi();
+  }
+ }finally{
+  const abandoned=watchPending.size;watchPending.clear();watchProcessing=false;
+  if(abandoned){watchError='連線失效，另有 '+abandoned+' 檔尚未送出，請重新連線後再勾選';watchToast(watchError);}
+  updateWatchUi();
+ }
+}
+async function renameWatchList(){
+ if(watchIo||watchProcessing||!watchToken)return;
+ let name;
+ try{name=cleanListName($('watchNameInput').value);}catch(e){watchToast(e.message);return;}
+ const id=activeWatchId,token=watchToken,epoch=watchAuthEpoch;
+ if(name===listLabel(id)){$('watchRenamePanel').hidden=true;return;}
+ watchIo=true;watchError='';updateWatchUi();
+ try{
+  let wrote=false;
+  for(let attempt=0;attempt<3;attempt++){
+   const latest=await readWatchCloud(token);
+   const list=latest.meta.doc.lists.find(l=>l.id===id);
+   if(list.name===name){storeWatchSnapshot(snapshotFromCloud(latest));wrote=true;break;}
+   list.name=name;
+   try{
+    await putWatchDoc(WATCH_META_PATH,token,latest.meta.sha,latest.meta.doc,'Rename watchlist '+id);
+    storeWatchSnapshot(snapshotFromCloud(latest));wrote=true;break;
+   }catch(e){if((e.status===409||e.status===422)&&attempt<2)continue;throw e;}
+  }
+  if(!wrote)throw Error('清單正在被其他裝置更新，請再試一次');
+  $('watchRenamePanel').hidden=true;watchToast('已重新命名為 '+name+'｜雲端已確認');
+ }catch(e){
+  if(epoch===watchAuthEpoch)await watchAuthFailed(e);
+  let confirmed=false;
+  if(watchToken)try{const latest=await readWatchCloud(watchToken);storeWatchSnapshot(snapshotFromCloud(latest));confirmed=listLabel(id)===name;}catch{}
+  if(confirmed){$('watchRenamePanel').hidden=true;watchToast('已重新命名為 '+name+'｜雲端已讀回確認');}
+  else{watchError=e.message+'，請重新同步確認';watchToast('未能確認清單名稱更新');}
+ }finally{watchIo=false;updateWatchUi();}
+}
+function clearCurrentWatchAuth(){
+ watchAuthEpoch++;watchToken='';watchRemembered=false;clearLegacyToken();
+ $('watchRemember').checked=false;$('watchToken').value='';$('watchRenamePanel').hidden=true;
+}
+async function disconnectWatch(){
+ if(watchIo||watchProcessing||watchPending.size)return;
+ clearCurrentWatchAuth();watchIo=true;watchError='';broadcastWatchLogout();updateWatchUi();
+ const cleared=await clearWatchVault();
+ watchIo=false;
+ if(!cleared)watchError='本頁已中斷連線，但無法確認本機憑證已清除。請在瀏覽器網站設定清除本網站資料或撤銷 GitHub Token';
+ updateWatchUi();watchToast(cleared?'已中斷連線並清除本機記住的授權':'本頁已中斷連線，憑證清除未能確認');
+}
+
+
+/* V092 Securities search: open FinMind TW/US directory + isolated HK/TW/US suggestions.
+   Traditional-to-Simplified single-character map adapted from OpenCC TSCharacters.txt
+   https://github.com/BYVoid/OpenCC/blob/master/data/dictionary/TSCharacters.txt
+   License: Apache-2.0; license text included below. */
+const searchCharPairs="㑯㑔㑳㑇㑶㐹㓨刾㗲𠵾㘚㘎㜄㚯㜏㛣㜢𡞱㠏㟆㠣𫵷㥮㤘㩜㨫㩳㧐㩵擜㺏𤠋䁪𥇢䁻䀥䃮鿎䊷䌶䋙䌺䋚䌻䋹䌿䋻䌾䍦䍠䎱䎬䓣𬜯䙡䙌䜀䜧䝼䞍䡵𫟦䥇䦂䥑鿏䥕𬭯䥱䥾䦛䦶䦟䦷䧢𨸟䮄𫠊䯀䯅䰾鲃䱷䲣䱽䲝䲁鳚䲘鳤䴉鹮丟丢並并乾干亂乱亙亘亞亚佇伫佈布佔占併并來来侖仑侶侣侷局俁俣係系俔伣俠侠俥伡俬私倀伥倆俩倈俫倉仓個个們们倖幸倫伦倲㑈偉伟偑㐽側侧偵侦偽伪傌㐷傑杰傖伧傘伞備备傢家傭佣傯偬傳传傴伛債债傷伤傾倾僂偻僅仅僉佥僑侨僕仆僞伪僤𫢸僥侥僨偾僱雇價价儀仪儁俊儂侬億亿儈侩儉俭儎傤儐傧儔俦儕侪儘尽償偿優优儲储儷俪儸㑩儺傩儻傥儼俨兇凶兌兑兒儿兗兖內内兩两冊册冑胄冪幂凈净凍冻凜凛凱凯別别刪删剄刭則则剋克剎刹剗刬剛刚剝剥剮剐剴剀創创剷铲劃划劄札劇剧劉刘劊刽劌刿劍剑劏㓥劑剂劚㔉勁劲動动務务勛勋勝胜勞劳勢势勣𪟝勩勚勱劢勳勋勵励勸劝勻匀匭匦匯汇匱匮區区協协卹恤卻却卽即厙厍厠厕厤历厭厌厲厉厴厣參参叄叁叢丛吒咤吳吴吶呐呂吕咼呙員员唄呗唸念問问啓启啞哑啟启啢唡喎㖞喚唤喪丧喫吃喬乔單单喲哟嗆呛嗇啬嗊唝嗎吗嗚呜嗩唢嗰𠮶嗶哔嘆叹嘍喽嘓啯嘔呕嘖啧嘗尝嘜唛嘩哗嘮唠嘯啸嘰叽嘵哓嘸呒嘽啴噁恶噓嘘噚㖊噝咝噠哒噥哝噦哕噯嗳噲哙噴喷噸吨噹当嚀咛嚇吓嚌哜嚐尝嚕噜嚙啮嚥咽嚦呖嚧𠰷嚨咙嚮向嚲亸嚳喾嚴严嚶嘤囀啭囁嗫囂嚣囅冁囈呓囉啰囌苏囑嘱囪囱圇囵國国圍围園园圓圆圖图團团垻坝埡垭埨𫭢埰采執执堅坚堊垩堖垴堝埚堯尧報报場场塊块塋茔塏垲塒埘塗涂塚冢塢坞塤埙塵尘塸𫭟塹堑塿𪣻墊垫墜坠墠𫮃墮堕墰坛墳坟墶垯墻墙墾垦壇坛壋垱壎埙壓压壗𡋤壘垒壙圹壚垆壜坛壞坏壟垄壠垅壢坜壩坝壪塆壯壮壺壶壼壸壽寿夠够夢梦夥伙夾夹奐奂奧奥奩奁奪夺奬奖奮奋奼姹妝妆姍姗姦奸娙𫰛娛娱婁娄婦妇婭娅媧娲媯妫媰㛀媼媪媽妈嫋袅嫗妪嫵妩嫺娴嫻娴嫿婳嬀妫嬃媭嬈娆嬋婵嬌娇嬙嫱嬡嫒嬤嬷嬪嫔嬰婴嬸婶孃娘孋㛤孌娈孫孙學学孻𡥧孿孪宮宫寀采寢寝實实寧宁審审寫写寬宽寵宠寶宝將将專专尋寻對对導导尷尴屆届屍尸屓屃屜屉屢屡層层屨屦屬属岡冈峯峰峴岘島岛峽峡崍崃崑昆崗岗崙仑崢峥崬岽嵐岚嵗岁嵽𫶇嵾㟥嶁嵝嶄崭嶇岖嶔嵚嶗崂嶠峤嶢峣嶧峄嶨峃嶮崄嶸嵘嶺岭嶼屿嶽岳巋岿巒峦巔巅巖岩巘𪩘巰巯巹卺帥帅師师帳帐帶带幀帧幃帏幓㡎幗帼幘帻幟帜幣币幫帮幬帱幷并幹干幾几庫库廁厕廂厢廄厩廈厦廎庼廕荫廚厨廝厮廞𫷷廟庙廠厂廡庑廢废廣广廩廪廬庐廳厅弒弑弔吊弳弪張张強强彄𫸩彆别彈弹彌弥彎弯彔录彙汇彠彟彥彦彫雕彲彨彿佛後后徑径從从徠徕復复徵征徹彻恆恒恥耻悅悦悞悮悵怅悶闷悽凄惡恶惱恼惲恽惻恻愛爱愜惬愨悫愴怆愷恺愾忾慄栗態态慍愠慘惨慚惭慟恸慣惯慤悫慪怄慫怂慮虑慳悭慶庆慺㥪慼戚慾欲憂忧憊惫憐怜憑凭憒愦憖慭憚惮憤愤憫悯憮怃憲宪憶忆懇恳應应懌怿懍懔懞蒙懟怼懣懑懤㤽懨恹懲惩懶懒懷怀懸悬懺忏懼惧懾慑戀恋戇戆戔戋戧戗戩戬戰战戱戯戲戏戶户扞捍拋抛拚拼挩捝挱挲挾挟捨舍捫扪捱挨捲卷掃扫掄抡掆㧏掗挜掙挣掛挂採采揀拣揚扬換换揮挥揯搄損损搖摇搗捣搧扇搵揾搶抢摑掴摜掼摟搂摯挚摳抠摶抟摺折摻掺撈捞撏挦撐撑撓挠撝㧑撟挢撣掸撥拨撫抚撲扑撳揿撻挞撾挝撿捡擁拥擄掳擇择擊击擋挡擓㧟擔担據据擠挤擡抬擣捣擬拟擯摈擰拧擱搁擲掷擴扩擷撷擺摆擻擞擼撸擽㧰擾扰攄摅攆撵攏拢攔拦攖撄攙搀攛撺攜携攝摄攢攒攣挛攤摊攪搅攬揽敎教敓敚敗败敘叙敵敌數数斂敛斃毙斆敩斕斓斬斩斷断於于旂旗旣既昇升時时晉晋晛𬀪晝昼暈晕暉晖暐𬀩暘旸暢畅暫暂曄晔曆历曇昙曉晓曏向曖暧曠旷曥𣆐曨昽曬晒書书會会朥𦛨朧胧朮术東东枴拐柵栅柺拐査查桱𣐕桿杆梔栀梘枧梜𬂩條条梟枭梲棁棄弃棊棋棖枨棗枣棟栋棡㭎棧栈棲栖棶梾椏桠椲㭏楊杨楓枫楨桢業业極极榘矩榦干榪杩榮荣榲榅榿桤構构槍枪槓杠槤梿槧椠槨椁槮椮槳桨槶椢槼椝樁桩樂乐樅枞樑梁樓楼標标樞枢樢㭤樣样樧榝樫㭴樳桪樸朴樹树樺桦樿椫橈桡橋桥機机橢椭橫横橯𣓿檁檩檉柽檔档檜桧檟槚檢检檣樯檮梼檯台檳槟檸柠檻槛櫃柜櫍𬃊櫓橹櫚榈櫛栉櫝椟櫞橼櫟栎櫥橱櫧槠櫨栌櫪枥櫫橥櫬榇櫱蘖櫳栊櫸榉櫻樱欄栏欅榉權权欏椤欒栾欓𣗋欖榄欞棂欽钦歎叹歐欧歟欤歡欢歲岁歷历歸归歿殁殘残殞殒殤殇殨㱮殫殚殭僵殮殓殯殡殰㱩殲歼殺杀殻壳殼壳毀毁毆殴毿毵氂牦氈毡氌氇氣气氫氢氬氩氳氲氾泛汎泛汙污決决沒没沖冲況况泝溯洩泄洶汹浹浃浿𬇙涇泾涗涚涼凉淒凄淚泪淥渌淨净淩凌淪沦淵渊淶涞淺浅渙涣減减渢沨渦涡測测渾浑湊凑湋𣲗湞浈湧涌湯汤溈沩準准溝沟溫温溮浉溳涢溼湿滄沧滅灭滌涤滎荥滙汇滬沪滯滞滲渗滷卤滸浒滻浐滾滚滿满漁渔漊溇漍𬇹漚沤漢汉漣涟漬渍漲涨漵溆漸渐漿浆潁颍潑泼潔洁潕𣲘潙沩潚㴋潛潜潤润潯浔潰溃潷滗潿涠澀涩澆浇澇涝澐沄澗涧澠渑澤泽澦滪澩泶澫𬇕澮浍澱淀澾㳠濁浊濃浓濄㳡濆𣸣濕湿濘泞濚溁濛蒙濜浕濟济濤涛濧㳔濫滥濰潍濱滨濺溅濼泺濾滤瀂澛瀅滢瀆渎瀇㲿瀉泻瀋沈瀏浏瀕濒瀘泸瀝沥瀟潇瀠潆瀦潴瀧泷瀨濑瀰弥瀲潋瀾澜灃沣灄滠灑洒灒𪷽灕漓灘滩灙𣺼灝灏灡㳕灣湾灤滦灧滟灩滟災灾為为烏乌烴烃無无煉炼煒炜煙烟煢茕煥焕煩烦煬炀煱㶽熅煴熒荧熗炝熰𬉼熱热熲颎熾炽燀𬊤燁烨燈灯燉炖燒烧燖𬊈燙烫燜焖營营燦灿燬毁燭烛燴烩燶㶶燻熏燼烬燾焘爍烁爐炉爛烂爭争爲为爺爷爾尔牀床牆墙牘牍牴抵牽牵犖荦犛牦犢犊犧牺狀状狹狭狽狈猙狰猶犹猻狲獁犸獃呆獄狱獅狮獎奖獨独獪狯獫猃獮狝獰狞獱㺍獲获獵猎獷犷獸兽獺獭獻献獼猕玀猡現现琱雕琺珐琿珲瑋玮瑒玚瑣琐瑤瑶瑩莹瑪玛瑲玱璉琏璊𫞩璕𬍤璗𬍡璡琎璣玑璦瑷璫珰璯㻅環环璵玙璸瑸璽玺璿璇瓅𬍛瓊琼瓏珑瓔璎瓚瓒瓛𤩽甌瓯甕瓮產产産产畝亩畢毕畫画異异畵画當当疇畴疊叠痙痉痠酸痾疴瘂痖瘋疯瘍疡瘓痪瘞瘗瘡疮瘧疟瘮瘆瘲疭瘺瘘瘻瘘療疗癆痨癇痫癉瘅癒愈癘疠癟瘪癡痴癢痒癤疖癥症癧疬癩癞癬癣癭瘿癮瘾癰痈癱瘫癲癫發发皁皂皚皑皰疱皸皲皺皱盃杯盜盗盞盏盡尽監监盤盘盧卢盪荡眞真眥眦眾众睍𪾢睏困睜睁睞睐瞘眍瞜䁖瞞瞒瞶瞆瞼睑矇蒙矓眬矚瞩矯矫硃朱硜硁硤硖硨砗硯砚碕埼碩硕碭砀碸砜確确碼码碽䂵磑硙磚砖磠硵磣碜磧碛磯矶磽硗磾䃅礄硚礎础礐𬒈礙碍礦矿礪砺礫砾礬矾礱砻祕秘祿禄禍祸禎祯禕祎禡祃禦御禪禅禮礼禰祢禱祷禿秃秈籼稅税稈秆稏䅉稜棱稟禀種种稱称穀谷穇䅟穌稣積积穎颖穠秾穡穑穢秽穩稳穫获穭穞窩窝窪洼窮穷窯窑窵窎窶窭窺窥竄窜竅窍竇窦竈灶竊窃竪竖競竞筆笔筍笋筧笕筴䇲箇个箋笺箏筝箚札節节範范築筑篋箧篔筼篠筿篢𬕂篤笃篩筛篳筚篸𥮾簀箦簍篓簑蓑簞箪簡简簣篑簫箫簹筜簽签簾帘籃篮籅𥫣籌筹籔䉤籙箓籛篯籜箨籟籁籠笼籤签籩笾籪簖籬篱籮箩籲吁粵粤糉粽糝糁糞粪糧粮糰团糲粝糴籴糶粜糹纟糾纠紀纪紂纣紃𬘓約约紅红紆纡紇纥紈纨紉纫紋纹納纳紐纽紓纾純纯紕纰紖纼紗纱紘纮紙纸級级紛纷紜纭紝纴紞𬘘紡纺紬䌷紮扎細细紱绂紲绁紳绅紵纻紹绍紺绀紼绋紿绐絀绌終终絃弦組组絅䌹絆绊絎绗結结絕绝絛绦絝绔絞绞絡络絢绚給给絨绒絪𬘡絰绖統统絲丝絳绛絶绝絹绢絺𫄨綁绑綃绡綄𬘫綆绠綈绨綉绣綌绤綎𬘩綏绥綐䌼綑捆經经綖𫄧綜综綝𬘭綞缍綠绿綡𫟅綢绸綣绻綧𬘯綪𬘬綫线綬绶維维綯绹綰绾綱纲網网綳绷綴缀綵彩綸纶綹绺綺绮綻绽綽绰綾绫綿绵緄绲緇缁緊紧緋绯緑绿緒绪緓绬緔绱緗缃緘缄緙缂線线緝缉緞缎締缔緡缗緣缘緦缌編编緩缓緬缅緯纬緱缑緲缈練练緶缏緹缇緻致緼缊縈萦縉缙縊缢縋缒縐绉縑缣縕缊縗缞縛缚縝缜縞缟縟缛縣县縧绦縫缝縭缡縮缩縯𬙂縱纵縲缧縳䌸縴纤縵缦縶絷縷缕縹缥總总績绩繃绷繅缫繆缪繒缯織织繕缮繚缭繞绕繡绣繢缋繩绳繪绘繫系繭茧繮缰繯缳繰缲繳缴繶𫄷繸䍁繹绎繻𦈡繼继繽缤繾缱繿䍀纁𫄸纆𬙊纇颣纈缬纊纩續续纍累纏缠纓缨纔才纕𬙋纖纤纘缵纜缆缽钵罃䓨罈坛罌罂罎坛罰罚罵骂罷罢羅罗羆罴羈羁羋芈羣群羥羟羨羡義义羶膻習习翫玩翬翚翹翘翽翙耬耧耮耢聖圣聞闻聯联聰聪聲声聳耸聵聩聶聂職职聹聍聽听聾聋肅肃脅胁脈脉脛胫脣唇脩修脫脱脹胀腎肾腖胨腡脶腦脑腫肿腳脚腸肠膃腽膕腘膚肤膞䏝膠胶膢𦝼膩腻膽胆膾脍膿脓臉脸臍脐臏膑臘腊臚胪臟脏臠脔臢臜臥卧臨临臺台與与興兴舉举舊旧舖铺舘馆艙舱艤舣艦舰艫舻艱艰艷艳芻刍苧苎茲兹荊荆莊庄莖茎莢荚莧苋華华菴庵菸烟萇苌萊莱萬万萴荝萵莴葉叶葒荭葤荮葦苇葯药葷荤蒍𫇭蒐搜蒓莼蒔莳蒕蒀蒞莅蒼苍蓀荪蓆席蓋盖蓮莲蓯苁蓴莼蓽荜蔄𬜬蔔卜蔘参蔞蒌蔣蒋蔥葱蔦茑蔭荫蔯𫈟蔿𫇭蕁荨蕆蒇蕎荞蕒荬蕓芸蕕莸蕘荛蕢蒉蕩荡蕪芜蕭萧蕷蓣薀蕰薈荟薊蓟薌芗薑姜薔蔷薘荙薟莶薦荐薩萨薴苧薵䓓薹苔薺荠藍蓝藎荩藝艺藥药藪薮藭䓖藴蕴藶苈藹蔼藺蔺蘀萚蘄蕲蘆芦蘇苏蘊蕴蘋苹蘚藓蘞蔹蘟𦻕蘢茏蘭兰蘺蓠蘿萝虆蔂虉𬟁處处虛虚虜虏號号虧亏虯虬蛺蛱蛻蜕蜆蚬蝀𬟽蝕蚀蝟猬蝦虾蝨虱蝸蜗螄蛳螞蚂螢萤螮䗖螻蝼螿螀蟄蛰蟈蝈蟎螨蟣虮蟬蝉蟯蛲蟲虫蟳𫊻蟶蛏蟻蚁蠁蚃蠅蝇蠆虿蠍蝎蠐蛴蠑蝾蠔蚝蠟蜡蠣蛎蠨蟏蠱蛊蠶蚕蠻蛮衆众衊蔑術术衕同衚胡衛卫衝冲袞衮袷夹裊袅裏里補补裝装裡里製制複复褌裈褘袆褲裤褳裢褸褛褻亵襀𫌀襇裥襉裥襏袯襖袄襝裣襠裆襤褴襪袜襬摆襯衬襲袭襴襕覈核見见覎觃規规覓觅視视覘觇覡觋覥觍覦觎親亲覬觊覯觏覲觐覷觑覺觉覽览覿觌觀观觴觞觶觯觸触訁讠訂订訃讣計计訊讯訌讧討讨訏𬣙訐讦訒讱訓训訕讪訖讫託托記记訛讹訝讶訟讼訢䜣訣诀訥讷訩讻訪访設设許许訴诉訶诃診诊註注証证詀𧮪詁诂詆诋詎讵詐诈詒诒詔诏評评詖诐詗诇詘诎詛诅詝𬣞詞词詠咏詡诩詢询詣诣試试詩诗詪𬣳詫诧詬诟詭诡詮诠詰诘話话該该詳详詵诜詷𫍣詼诙詿诖誄诔誅诛誆诓誇夸誌志認认誑诳誒诶誕诞誘诱誚诮語语誠诚誡诫誣诬誤误誥诰誦诵誨诲說说説说誰谁課课誶谇誹诽誼谊誾訚調调諂谄諄谆談谈諉诿請请諍诤諏诹諑诼諒谅諓𬣡論论諗谂諛谀諜谍諝谞諞谝諟𬤊諡谥諢诨諤谔諦谛諧谐諫谏諭谕諮咨諱讳諲𬤇諳谙諴𫍯諶谌諷讽諸诸諺谚諼谖諾诺謀谋謁谒謂谓謄誊謅诌謊谎謎谜謏𫍲謐谧謔谑謖谡謗谤謙谦謚谥講讲謝谢謠谣謡谣謨谟謫谪謬谬謭谫謳讴謹谨謾谩譁哗證证譎谲譏讥譓𬤝譖谮識识譙谯譚谭譜谱譞𫍽譟噪譫谵譭毁譯译議议譴谴護护譸诪譽誉譾谫讀读讅谉變变讋詟讌䜩讎雠讒谗讓让讕谰讖谶讚赞讜谠讞谳谿溪豈岂豎竖豐丰豔艳豬猪豶豮貍狸貓猫貙䝙貝贝貞贞貟贠負负財财貢贡貧贫貨货販贩貪贪貫贯責责貯贮貰贳貲赀貳贰貴贵貶贬買买貸贷貺贶費费貼贴貽贻貿贸賀贺賁贲賂赂賃赁賄贿賅赅資资賈贾賊贼賑赈賒赊賓宾賕赇賙赒賚赉賜赐賞赏賠赔賡赓賢贤賣卖賤贱賦赋賧赕質质賫赍賬账賭赌賰䞐賴赖賵赗賺赚賻赙購购賽赛賾赜贄贽贅赘贇赟贈赠贊赞贋赝贍赡贏赢贐赆贓赃贔赑贖赎贗赝贛赣贜赃赬赪趕赶趙赵趨趋趲趱跡迹踐践踰逾踴踊蹌跄蹕跸蹟迹蹠跖蹣蹒蹤踪蹺跷躂跶躉趸躊踌躋跻躍跃躎䟢躑踯躒跞躓踬躕蹰躚跹躡蹑躥蹿躦躜躪躏軀躯車车軋轧軌轨軍军軏𫐄軑轪軒轩軔轫軛轭軝𬨂軟软軤轷軫轸軲轱軸轴軹轵軺轺軻轲軼轶軾轼較较輄𨐈輅辂輇辁輈辀載载輊轾輋𪨶輒辄輓挽輔辅輕轻輗𫐐輛辆輜辎輝辉輞辋輟辍輥辊輦辇輩辈輪轮輬辌輮𫐓輯辑輳辏輶𬨎輸输輻辐輼辒輾辗輿舆轀辒轂毂轄辖轅辕轆辘轉转轍辙轎轿轔辚轟轰轡辔轢轹轤轳辦办辭辞辮辫辯辩農农迴回逕径這这連连週周進进遊游運运過过達达違违遙遥遜逊遞递遠远遡溯適适遲迟遶绕遷迁選选遺遗遼辽邁迈還还邇迩邊边邏逻邐逦郟郏郵邮鄆郓鄉乡鄒邹鄔邬鄖郧鄧邓鄩𬩽鄭郑鄰邻鄲郸鄳𫑡鄴邺鄶郐鄺邝酇酂酈郦醃腌醖酝醜丑醞酝醟蒏醣糖醫医醬酱醱酦醲𬪩釀酿釁衅釃酾釅酽釋释釐厘釒钅釓钆釔钇釕钌釗钊釘钉釙钋針针釣钓釤钐釦扣釧钏釩钒釴𬬩釵钗釷钍釹钕釺钎釾䥺釿𬬱鈀钯鈁钫鈃钘鈄钭鈅钥鈇𫓧鈈钚鈉钠鈍钝鈎钩鈐钤鈑钣鈒钑鈔钞鈕钮鈞钧鈡钟鈣钙鈥钬鈦钛鈧钪鈮铌鈰铈鈳钶鈴铃鈷钴鈸钹鈹铍鈺钰鈽钸鈾铀鈿钿鉀钾鉅巨鉆钻鉈铊鉉铉鉊𬬿鉋铇鉍铋鉑铂鉕钷鉗钳鉚铆鉛铅鉝𫟷鉞钺鉢钵鉤钩鉥𬬸鉦钲鉧𬭁鉬钼鉭钽鉮𬬹鉳锫鉶铏鉷𫟹鉸铰鉺铒鉻铬鉿铪銀银銃铳銅铜銈𫓯銍铚銑铣銓铨銖铢銘铭銚铫銛铦銜衔銠铑銣铷銥铱銦铟銨铵銩铥銪铕銫铯銬铐銱铞銳锐銶𨱇銷销銹锈銻锑銼锉鋁铝鋃锒鋅锌鋇钡鋌铤鋏铗鋐𬭎鋒锋鋗𫓶鋙铻鋝锊鋟锓鋣铘鋤锄鋥锃鋦锔鋨锇鋩铓鋪铺鋭锐鋮铖鋯锆鋰锂鋱铽鋶锍鋸锯鋹𬬮鋼钢錀𬬭錁锞錄录錆锖錇锫錈锩錏铔錐锥錒锕錕锟錘锤錙锱錚铮錛锛錞𬭚錟锬錠锭錡锜錢钱錤𫓹錦锦錨锚錩锠錫锡錮锢錯错録录錳锰錶表錸铼錼镎鍀锝鍁锨鍃锪鍅钫鍆钔鍇锴鍈锳鍊炼鍋锅鍍镀鍔锷鍘铡鍚钖鍛锻鍠锽鍤锸鍥锲鍩锘鍬锹鍭𬭤鍰锾鍵键鍶锶鍺锗鍼针鍾钟鎂镁鎄锿鎇镅鎊镑鎌镰鎓𬭩鎔镕鎖锁鎘镉鎚锤鎛镈鎝𨱏鎡镃鎢钨鎣蓥鎦镏鎧铠鎩铩鎪锼鎬镐鎭镇鎮镇鎰镒鎲镋鎳镍鎵镓鎶鿔鎸镌鎿镎鏃镞鏇旋鏈链鏌镆鏍镙鏏𬭬鏐镠鏑镝鏗铿鏘锵鏜镗鏝镘鏞镛鏟铲鏡镜鏢镖鏤镂鏨錾鏰镚鏵铧鏷镤鏹镪鏺䥽鏻𬭸鏽锈鐃铙鐄𨱑鐇𫔍鐋铴鐍𫔎鐏𨱔鐐镣鐒铹鐓镦鐔镡鐘钟鐙镫鐝镢鐠镨鐥䦅鐦锎鐧锏鐨镄鐩𬭼鐫镌鐮镰鐯䦃鐲镯鐳镭鐵铁鐶镮鐸铎鐺铛鐽𫟼鐿镱鑄铸鑊镬鑌镔鑑鉴鑒鉴鑔镲鑕锧鑞镴鑠铄鑣镳鑥镥鑪𬬻鑭镧鑰钥鑱镵鑲镶鑷镊鑹镩鑼锣鑽钻鑾銮鑿凿钁镢钂镋長长門门閂闩閃闪閆闫閈闬閉闭開开閌闶閎闳閏闰閑闲閒闲間间閔闵閘闸閡阂閣阁閤合閥阀閨闺閩闽閫阃閬阆閭闾閱阅閲阅閶阊閹阉閻阎閼阏閽阍閾阈閿阌闃阒闆板闇暗闈闱闉𬮱闊阔闋阕闌阑闍阇闐阗闑𫔶闒阘闓闿闔阖闕阙闖闯關关闞阚闠阓闡阐闢辟闤阛闥闼陘陉陝陕陞升陣阵陰阴陳陈陸陆陽阳隉陧隊队階阶隑𬮿隕陨際际隤𬯎隨随險险隮𬯀隯陦隱隐隴陇隸隶隻只雋隽雖虽雙双雛雏雜杂雞鸡離离難难雲云電电霑沾霢霡霧雾霽霁靂雳靄霭靆叇靈灵靉叆靚靓靜静靝靔靦腼靨靥鞏巩鞝绱鞦秋鞽鞒韁缰韃鞑韆千韉鞯韋韦韌韧韍韨韓韩韙韪韜韬韝鞲韞韫韻韵響响頁页頂顶頃顷項项順顺頇顸須须頊顼頌颂頍𫠆頎颀頏颃預预頑顽頒颁頓顿頔𬱖頗颇領领頜颌頠𬱟頡颉頤颐頦颏頫𫖯頭头頮颒頰颊頲颋頴颕頵𫖳頷颔頸颈頹颓頻频頽颓顆颗題题額额顎颚顏颜顒颙顓颛顔颜顗𫖮願愿顙颡顛颠類类顢颟顥颢顧顾顫颤顬颥顯显顰颦顱颅顳颞顴颧風风颭飐颮飑颯飒颱台颳刮颶飓颸飔颺飏颻飖颼飕飀飗飄飘飆飙飈飚飛飞飠饣飢饥飣饤飥饦飩饨飪饪飫饫飭饬飯饭飱飧飲饮飴饴飼饲飽饱飾饰飿饳餃饺餄饸餅饼餈糍餉饷養养餌饵餎饹餏饻餑饽餒馁餓饿餕馂餖饾餗𫗧餘余餚肴餛馄餜馃餞饯餡馅館馆餬糊餱糇餳饧餵喂餶馉餷馇餸𩠌餺馎餼饩餾馏餿馊饁馌饃馍饅馒饈馐饉馑饊馓饋馈饌馔饑饥饒饶饗飨饘𫗴饜餍饞馋饢馕馬马馭驭馮冯馱驮馳驰馴驯馹驲馼𫘜駁驳駃𫘝駉𬳶駐驻駑驽駒驹駓𬳵駔驵駕驾駘骀駙驸駛驶駝驼駟驷駡骂駢骈駪𬳽駭骇駰骃駱骆駸骎駼𬳿駿骏騁骋騂骍騄𫘧騅骓騊𫘦騌骔騍骒騎骑騏骐騑𬴂騖骛騙骗騞𬴃騠𫘨騤骙騧䯄騫骞騭骘騮骝騰腾騱𫘬騵𫘪騶驺騷骚騸骟騾骡驀蓦驁骜驂骖驃骠驄骢驅驱驊骅驌骕驍骁驎𬴊驏骣驕骄驗验驚惊驛驿驟骤驢驴驤骧驥骥驦骦驪骊驫骉骯肮髏髅髒脏體体髕髌髖髋髮发鬆松鬍胡鬚须鬢鬓鬥斗鬧闹鬨哄鬩阋鬮阄鬱郁鬹鬶魎魉魘魇魚鱼魛鱽魟𫚉魢鱾魨鲀魯鲁魴鲂魷鱿魺鲄鮀𬶍鮁鲅鮃鲆鮆𫚖鮈𬶋鮊鲌鮋鲉鮍鲏鮎鲇鮐鲐鮑鲍鮒鲋鮓鲊鮚鲒鮜鲘鮝鲞鮞鲕鮟𩽾鮠𬶏鮡𬶐鮣䲟鮦鲖鮪鲔鮫鲛鮭鲑鮮鲜鮳鲓鮶鲪鮸𩾃鮺鲝鯀鲧鯁鲠鯇鲩鯉鲤鯊鲨鯒鲬鯔鲻鯕鲯鯖鲭鯗鲞鯛鲷鯝鲴鯡鲱鯢鲵鯤鲲鯧鲳鯨鲸鯪鲮鯫鲰鯰鲶鯴鲺鯷鳀鯻𬶟鯽鲫鯿鳊鰁鳈鰂鲗鰃鳂鰆䲠鰈鲽鰉鳇鰊𬶠鰌䲡鰍鳅鰏鲾鰐鳄鰒鳆鰓鳃鰛鳁鰜鳒鰟鳑鰠鳋鰣鲥鰤𫚕鰥鳏鰧䲢鰨鳎鰩鳐鰭鳍鰮鳁鰱鲢鰲鳌鰳鳓鰵鳘鰶𬶭鰷鲦鰹鲣鰺鲹鰻鳗鰼鳛鰾鳔鱀𬶨鱂鳉鱅鳙鱇𩾌鱈鳕鱉鳖鱒鳟鱔鳝鱖鳜鱗鳞鱘鲟鱚𬶮鱝鲼鱟鲎鱠鲙鱣鳣鱤鳡鱧鳢鱨鲿鱭鲚鱯鳠鱲𫚭鱷鳄鱸鲈鱺鲡鳥鸟鳧凫鳩鸠鳬凫鳲鸤鳳凤鳴鸣鳶鸢鳾䴓鴆鸩鴇鸨鴉鸦鴒鸰鴕鸵鴛鸳鴝鸲鴞鸮鴟鸱鴣鸪鴦鸯鴨鸭鴯鸸鴰鸹鴴鸻鴷䴕鴻鸿鴿鸽鵁䴔鵂鸺鵃鸼鵏𬷕鵐鹀鵑鹃鵒鹆鵓鹁鵜鹈鵝鹅鵟𫛭鵠鹄鵡鹉鵪鹌鵬鹏鵮鹐鵯鹎鵰雕鵲鹊鵷鹓鵾鹍鶄䴖鶇鸫鶉鹑鶊鹒鶓鹋鶖鹙鶘鹕鶚鹗鶠𬸘鶡鹖鶥鹛鶩鹜鶪䴗鶬鸧鶯莺鶱𬸣鶲鹟鶴鹤鶹鹠鶺鹡鶻鹘鶼鹣鶿鹚鷀鹚鷁鹢鷂鹞鷄鸡鷉䴘鷊鹝鷓鹧鷖鹥鷗鸥鷙鸷鷚鹨鷟𬸦鷥鸶鷦鹪鷫鹔鷭𬸪鷯鹩鷲鹫鷳鹇鷴鹇鷸鹬鷹鹰鷺鹭鷽鸴鸂㶉鸇鹯鸊䴙鸌鹱鸏鹲鸑𬸚鸕鸬鸘鹴鸚鹦鸛鹳鸝鹂鸞鸾鹵卤鹹咸鹺鹾鹼碱鹽盐麗丽麥麦麩麸麪面麫面麬𤿲麯曲麳𪎌麴曲麵面麼么麽么黃黄黌黉點点黨党黲黪黴霉黶黡黷黩黽黾黿鼋鼂鼌鼉鼍鼕冬鼴鼹齊齐齋斋齎赍齏齑齒齿齔龀齕龁齗龂齘𬹼齙龅齜龇齟龃齠龆齡龄齣出齦龈齧啮齪龊齬龉齮𬺈齯𫠜齲龋齶腭齷龌齼𬺓龍龙龎厐龐庞龑䶮龔龚龕龛龜龟鿁䜤鿓鿒𠁞𠀾𠗣㓆𡃕𠴛𡅏𠲥𡑍𫭼𡑭𡋗𡓾𡋀𡔖𡍣𡞵㛟𡠹㛿𡢃㛠𡮉𡭜𡮣𡭬𡳳𡳃𡻕岁𡾱㟜𢣚𢘝𢶫𢫞𢹿𢬦𣈶暅𣙎㭣𣞻𣘓𣠩𣞎𣠲𣑶𣯶毶𣾷㳢𤁣𣺽𤅶𣷷𤓩𤊰𤪺㻘𤫩㻏𤳸𤳄𥊝𥅿𥌃𥅘𥕥𥐰𥖅𥐯𥗽𬒗𥢢䅪𥸠𥮋𥼽𥹥𦘧𡳒𦣎𦟗𦪙䑽𧜗䘞𧜵䙊𧝞䘛𧟀𧝧𧩙䜥𧵳䞌𧶧䞎𨊰䢀𨊸䢁𨋢䢂𨤻𨤰𨦫䦀𨧀𬭊𨧜䦁𨨏𬭛𨭆𬭶𨭎𬭳𨯅䥿𩞯䭪𩠴𩠠𩣑䯃𩶘䲞𰻞𰻝";
+const searchChars=new Map();
+{const chars=Array.from(searchCharPairs);for(let i=0;i+1<chars.length;i+=2)searchChars.set(chars[i],chars[i+1]);}
+function simplifySearch(text){return Array.from(String(text||'').normalize('NFKC'),c=>searchChars.get(c)||c).join('');}
+function searchNorm(text){return simplifySearch(text).toLowerCase().replace(/[\s,，、·]+/g,'');}
+const searchCatalog=new Map(),searchRemoteCache=new Map();
+const marketLabels={TW:'台股',US:'美股',HK:'港股'};
+const searchDirState={TW:'idle',US:'idle'};
+const searchSeeds=[
+ ['NVDA','NVIDIA 輝達','英伟达','英偉達','Nvidia Corporation'],['TSLA','Tesla 特斯拉'],['AAPL','Apple 蘋果','苹果'],['MSFT','Microsoft 微軟','微软'],['GOOGL','Alphabet Google','谷歌','Google'],['GOOG','Alphabet Google','谷歌'],['AMZN','Amazon 亞馬遜','亚马逊'],['META','Meta Platforms','臉書','脸书','Facebook'],['AMD','AMD 超微','Advanced Micro Devices'],['AVGO','Broadcom 博通'],['TSM','台積電 ADR','Taiwan Semiconductor'],['ASML','ASML 艾司摩爾','阿斯麥'],['PLTR','Palantir 帕蘭提爾'],['ARM','Arm Holdings 安謀'],['BRK.B','Berkshire Hathaway 波克夏','伯克希爾','巴菲特'],['MU','Micron 美光'],['ORCL','Oracle 甲骨文'],['INTC','Intel 英特爾'],['NFLX','Netflix 網飛'],['V','Visa 威士'],['SPY','SPDR S&P 500 ETF'],['QQQ','Invesco QQQ ETF'],['VOO','Vanguard S&P 500 ETF'],
+ ['1810.HK','小米集團','小米集團-W','Xiaomi'],['9988.HK','阿里巴巴','Alibaba'],['0700.HK','騰訊控股','Tencent'],['2513.HK','智譜','智譜AI','Zhipu'],['0100.HK','MiniMax','稀宇科技'],['9880.HK','優必選','UBTECH'],['2692.HK','兆威機電'],['3690.HK','美團','Meituan'],['9618.HK','京東集團','JD'],['9888.HK','百度集團','Baidu'],['1211.HK','比亞迪股份','BYD'],['0981.HK','中芯國際','SMIC'],['9999.HK','網易','NetEase'],['1024.HK','快手','Kuaishou'],['0939.HK','建設銀行'],['1398.HK','工商銀行'],['2318.HK','中國平安'],['0005.HK','滙豐控股','匯豐控股','HSBC'],['0388.HK','香港交易所','港交所'],
+ ['2330','台積電','臺積電','台灣積體電路','TSMC','Taiwan Semiconductor'],['2317','鴻海','Hon Hai','Foxconn'],['2454','聯發科','MediaTek'],['2303','聯電','UMC'],['3037','欣興'],['2337','旺宏'],['2408','南亞科'],['2344','華邦電'],['2383','台光電'],['5274','信驊'],['2059','川湖'],['3443','創意'],['3653','健策'],['6223','旺矽'],['6510','精測'],['0050','元大台灣50','台灣50'],['00631L','元大台灣50正2']
+];
+function marketOf(id){return isHK(id)?'HK':isTW(id)?'TW':'US';}
+function allowedSearchId(id,market){
+ if(!validId(id)||marketOf(id)!==market)return false;
+ if(market==='HK')return Number(id.split('.')[0])>0&&Number(id.split('.')[0])<10000;
+ if(market==='TW')return /^(?:\d{4,5}[A-Z]?|00\d{4}[A-Z]?)$/.test(id);
+ return !/\.(?:PK|PS|OB)$/.test(id);
+}
+function addSearchEntry(id,name,aliases=[],prefer=false){
+ if(typeof id!=='string')return null;
+ id=canonicalId(id);
+ const market=marketOf(id);
+ if(!allowedSearchId(id,market))return null;
+ const clean=String(name||'').trim().slice(0,120);
+ if(!clean)return null;
+ let row=searchCatalog.get(id);
+ if(!row){row={id,market,name:clean,keys:new Set()};searchCatalog.set(id,row);}
+ else if(prefer)row.name=clean;
+ const bare=market==='HK'?String(Number(id.split('.')[0])):id;
+ for(const k of [id,bare,market==='HK'?hkCode(id):id,clean,...aliases])if(k)row.keys.add(searchNorm(k));
+ row.nameKey=searchNorm(row.name);
+ return row;
+}
+function seedSearch(){
+ for(const [id,name] of names)addSearchEntry(id,name);
+ for(const [id,name,...aliases] of searchSeeds)addSearchEntry(id,name,aliases,true);
+}
+function searchQuery(raw){
+ const clean=String(raw||'').trim().replace(/^[“”"「『]+|[“”"」』]+$/g,'').trim().slice(0,60);
+ let term=clean,market='';
+ const hk=/^(?:HK:?(\d{1,5})|(\d{1,5})\.HK)$/i.exec(clean);
+ if(hk){market='HK';term=hk[1]||hk[2];}
+ const tw=/^(\d{4,6}[A-Z]?)\.(TW|TWO)$/i.exec(clean);
+ if(tw){market='TW';term=tw[1];}
+ const us=/^(?:NASDAQ|NYSE|AMEX):([A-Z][A-Z0-9.-]{0,14})$/i.exec(clean);
+ if(us){market='US';term=us[1];}
+ return {raw:clean,term,norm:searchNorm(term),market};
+}
+function searchScore(row,q,remoteHits){
+ if(q.market&&q.market!==row.market)return Infinity;
+ const needle=q.norm;
+ if(!needle)return Infinity;
+ const id=searchNorm(row.id),bare=row.market==='HK'?String(Number(row.id.split('.')[0])):id;
+ if(id===needle||bare===needle||(row.market==='HK'&&searchNorm(hkCode(row.id))===needle))return 0;
+ if(row.nameKey===needle)return 1;
+ if(row.keys.has(needle))return 2;
+ if(row.nameKey.startsWith(needle))return 4;
+ if(id.startsWith(needle))return 5;
+ let score=Infinity;
+ for(const key of row.keys){
+  if(key.startsWith(needle))score=Math.min(score,6);
+  else if(key.includes(needle))score=Math.min(score,12);
+ }
+ if(remoteHits.has(row.id))score=Math.min(score,20);
+ return score;
+}
+function rankSearch(raw,remoteHits=new Set()){
+ const q=searchQuery(raw);if(!q.norm)return [];
+ return [...searchCatalog.values()].map(row=>({row,score:searchScore(row,q,remoteHits)}))
+ .filter(x=>Number.isFinite(x.score)).sort((a,b)=>a.score-b.score||a.row.name.length-b.row.name.length||a.row.id.localeCompare(b.row.id)).slice(0,24).map(x=>x.row);
+}
+function ingestDirectory(data,market){
+ let count=0;
+ const compact=[];
+ for(const item of data||[]){
+  const id=String(item.id||item.stock_id||'').trim().toUpperCase(),name=String(item.name||item.stock_name||'').trim();
+  if(!id||!name||!allowedSearchId(id,market))continue;
+  if(market==='TW'&&/權證|权证|指數|指数|期貨|期货/.test(String(item.industry_category||'')))continue;
+  const row=addSearchEntry(id,name);
+  if(row){count++;compact.push({id,name});}
+ }
+ return {count,compact};
+}
+async function getSearchDirectory(market){
+ if(searchDirState[market]!=='idle')return;
+ searchDirState[market]='loading';renderSearchResults();
+ const key=market==='TW'?'names':'searchUS:v092';
+ let cached=null,available=0;
+ try{
+  cached=await cacheGet(key);
+  if(Array.isArray(cached?.data)){available=ingestDirectory(cached.data,market).count;}
+  if(available&&Date.now()-Number(cached.at)<7*DAY){searchDirState[market]='ready';return;}
+  const dataset=market==='TW'?'TaiwanStockInfo':'USStockInfo';
+  const url=new URL('https://api.finmindtrade.com/api/v4/data');
+  url.searchParams.set('dataset',dataset);
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);
+  try{
+   const res=await fetch(url,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:ctrl.signal});
+   if(!res.ok)throw Error('directory unavailable');
+   const j=await res.json();
+   if(Number(j.status)!==200||!Array.isArray(j.data))throw Error('directory unavailable');
+   const out=ingestDirectory(j.data,market);
+   if(!out.count)throw Error('directory empty');
+   // Preserve the Taiwan names cache structure for V091 chart labels.
+   await cachePut(key,{data:market==='TW'?j.data:out.compact,at:Date.now()});
+   searchDirState[market]='ready';
+  }finally{clearTimeout(timer);}
+ }catch{searchDirState[market]=available?'stale':'unavailable';}
+ finally{renderSearchResults();}
+}
+function searchFrame(url,kind,nonce){
+ let sent=false;
+ const send=value=>{if(sent)return;sent=true;parent.postMessage({nonce,payload:value},'*');};
+ if(kind==='eastmoney')window.tsvHK=send;
+ const script=document.createElement('script');
+ script.referrerPolicy='no-referrer';
+ script.charset='utf-8';
+ script.onload=()=>{if(kind==='tencent')send(typeof window.v_hint==='string'?window.v_hint:null);else if(!sent)send(null);};
+ script.onerror=()=>send(null);
+ script.src=url;document.body.appendChild(script);
+}
+function searchSandbox(url,kind){
+ return new Promise((resolve,reject)=>{
+  const nonce=crypto.getRandomValues(new Uint32Array(4)).join('-');
+  const frame=document.createElement('iframe');frame.hidden=true;frame.setAttribute('sandbox','allow-scripts');frame.setAttribute('aria-hidden','true');
+  let timer,done=false;
+  function finish(value){
+   if(done)return;done=true;clearTimeout(timer);window.removeEventListener('message',onMessage);frame.remove();
+   if(value!==null&&value!==undefined)resolve(value);else reject(Error('search source unavailable'));
+  }
+  function onMessage(e){if(e.source===frame.contentWindow&&e.origin==='null'&&e.data?.nonce===nonce)finish(e.data.payload);}
+  window.addEventListener('message',onMessage);
+  const args=JSON.stringify([url.href,kind,nonce]).replace(/</g,'\\u003c');
+  frame.srcdoc='<!doctype html><meta charset="utf-8"><body><script>('+searchFrame.toString()+')(...'+args+');<'+ '/script></body>';
+  timer=setTimeout(()=>finish(null),7000);document.body.appendChild(frame);
+ });
+}
+function parseEastSearch(j){
+ const data=j?.QuotationCodeTable?.Data;
+ if(!Array.isArray(data))return [];
+ const rows=[];
+ for(const r of data.slice(0,50)){
+  if(!r||typeof r.Code!=='string'||typeof r.Name!=='string')continue;
+  let id='',market='';
+  if(r.Classify==='HK'&&r.JYS==='HK'&&/^\d{1,5}$/.test(r.Code)){id=canonicalId(r.Code+'.HK');market='HK';}
+  else if(r.Classify==='UsStock'&&['NASDAQ','NYSE','AMEX','NYSEARCA','BATS','CBOE','ARCA'].includes(String(r.JYS).toUpperCase())){id=canonicalId(r.Code);market='US';}
+  else if(['TWSE','TPEX','OTC'].includes(String(r.Classify).toUpperCase())&&['TWSE','TPEX','OTC'].includes(String(r.JYS).toUpperCase())){id=canonicalId(r.Code);market='TW';}
+  if(!id||!allowedSearchId(id,market)||/权证|權證|认股证|認股證|牛熊证|牛熊證|供股/.test(r.Name))continue;
+  rows.push({id,name:r.Name,aliases:[String(r.PinYin||'')]});
+ }
+ return rows;
+}
+function parseTencentSearch(value){
+ if(typeof value!=='string'||value.length>100000)return [];
+ const rows=[];
+ for(const segment of value.split('^').slice(0,40)){
+  const [market,code,name,pinyin,type]=segment.split('~');
+  let id='',m='';
+  if(market==='hk'&&/^\d{1,5}$/.test(code||'')){id=canonicalId(code+'.HK');m='HK';}
+  else if(market==='us'&&/^[a-z][a-z0-9.-]{0,14}$/i.test(code||'')){id=canonicalId(code);m='US';}
+  else if(market==='tw'&&/^\d{4,6}[A-Z]?$/i.test(code||'')){id=canonicalId(code);m='TW';}
+  if(!id||!name||type!=='GP'||!allowedSearchId(id,m))continue;
+  rows.push({id,name,aliases:[pinyin||'']});
+ }
+ return rows;
+}
+async function remoteStockSearch(raw){
+ const q=searchQuery(raw),query=simplifySearch(q.term);
+ if(!query)return [];
+ const key=q.market+'|'+query.toLowerCase();
+ const cached=searchRemoteCache.get(key);
+ if(cached&&Date.now()-cached.at<600000)return cached.rows;
+ const u=new URL('https://searchapi.eastmoney.com/api/suggest/get');
+ u.search=new URLSearchParams({input:q.market==='HK'&&/^\d+$/.test(query)?query.padStart(5,'0'):query,type:'14',count:'35',cb:'tsvHK'});
+ let rows=[],responded=false;
+ try{rows=parseEastSearch(await searchSandbox(u,'eastmoney'));responded=true;}catch{}
+ if(!rows.length){
+  const t=new URL('https://smartbox.gtimg.cn/s3/');
+  t.search=new URLSearchParams({q:query,t:'all'});
+  try{rows=parseTencentSearch(await searchSandbox(t,'tencent'));responded=true;}catch{}
+ }
+ if(!responded)throw Error('即時搜尋暫時無法連線');
+ if(q.market)rows=rows.filter(r=>marketOf(r.id)===q.market);
+ if(searchRemoteCache.size>=100)searchRemoteCache.delete(searchRemoteCache.keys().next().value);
+ searchRemoteCache.set(key,{at:Date.now(),rows});return rows;
+}
+let searchVisible=false,searchComposing=false,searchSeq=0,searchTimer=0,searchRemoteState='',searchRemoteHits=new Set(),searchRows=[];
+function renderSearchResults(){
+ if(!searchVisible)return;
+ const raw=$('stockSearch').value,q=searchQuery(raw);
+ if(!q.norm){$('searchResults').hidden=true;$('searchStatus').textContent='';return;}
+ searchRows=rankSearch(raw,searchRemoteHits);
+ const results=$('searchResults');results.replaceChildren();
+ for(const row of searchRows){
+  const btn=document.createElement('button');btn.type='button';btn.className='search-result';
+  const company=document.createElement('span');company.className='search-company';company.textContent=row.name;
+  const code=document.createElement('span');code.className='search-code';code.textContent=marketLabels[row.market]+' · '+row.id;
+  btn.append(company,code);btn.onclick=()=>selectStockSearch(row);results.append(btn);
+ }
+ results.hidden=!searchRows.length;
+ const busy=Object.values(searchDirState).includes('loading')||searchRemoteState==='loading';
+ const partial=Object.values(searchDirState).some(s=>s==='unavailable'||s==='stale')||searchRemoteState==='unavailable';
+ $('searchStatus').textContent=(searchRows.length?'顯示 '+searchRows.length+' 筆結果':busy?'搜尋中…':'未找到符合的股票')+(searchRows.length&&busy?'｜搜尋更多…':'')+(!busy&&partial?'｜部分來源暫時無法連線':'');
+}
+function beginStockSearch(){
+ if(searchComposing)return;
+ const raw=$('stockSearch').value.trim(),seq=++searchSeq;
+ clearTimeout(searchTimer);searchRemoteHits=new Set();searchRemoteState='';
+ searchVisible=!!raw;
+ if(!raw){$('searchResults').hidden=true;$('searchStatus').textContent='';searchRows=[];return;}
+ seedSearch();renderSearchResults();
+ getSearchDirectory('TW');getSearchDirectory('US');
+ if(Array.from(raw).length<2)return;
+ searchRemoteState='loading';renderSearchResults();
+ searchTimer=setTimeout(async()=>{
+  try{
+   const rows=await remoteStockSearch(raw);
+   if(seq!==searchSeq||!searchVisible)return;
+   for(const r of rows){const row=addSearchEntry(r.id,r.name,r.aliases||[]);if(row)searchRemoteHits.add(row.id);}
+   searchRemoteState='ready';
+  }catch{if(seq===searchSeq)searchRemoteState='unavailable';}
+  if(seq===searchSeq)renderSearchResults();
+ },350);
+}
+
+const originalIds=valid.slice(0,LIST_LIMIT);
+const originalTitle=(params.get('title')||'自訂股票清單').slice(0,100);
+let showingWatch=params.get('watchlist')==='1';
+let searchViewRow=null,searchReturn=null;
+let watchPage=0;
+const stockPool=new Map();
+if(watchAll)rememberNames(watchAll.lists);
+function stockRecord(id){
+ if(!stockPool.has(id))stockPool.set(id,{
+  id,name:names.get(id)||'',raw:[],currency:isHK(id)?(Number(id.split('.')[0])<10000?'港元':''):(isUS(id)?'美元':'元')
+ });
+ return stockPool.get(id);
+}
+function idsForView(){
+ if(searchViewRow)return [searchViewRow.id];
+ if(!showingWatch)return originalIds;
+ const rows=watchSnap?.stocks||[];
+ watchPage=Math.max(0,Math.min(watchPage,Math.max(0,Math.ceil(rows.length/LIST_LIMIT)-1)));
+ return rows.slice(watchPage*LIST_LIMIT,(watchPage+1)*LIST_LIMIT).map(s=>s.id);
+}
+let stocks=idsForView().map(stockRecord);
+function listName(){return searchViewRow?'搜尋結果 · '+searchViewRow.name:showingWatch?'自選股 · '+listLabel(activeWatchId):originalTitle;}
+function updateListTitle(){
+ $('searchBack').hidden=!searchViewRow;
+ if(searchViewRow){
+  $('listTitle').textContent=listName()+'｜1 檔';$('watchBack').hidden=true;$('watchPage').hidden=true;return;
+ }
+ const count=watchSnap?.stocks.length||0;
+ $('listTitle').textContent=listName()+'｜'+(showingWatch&&!watchSnap?'尚未同步':stocks.length+' 檔')
+ +(showingWatch&&count>LIST_LIMIT?'（第 '+(watchPage+1)+'／'+Math.ceil(count/LIST_LIMIT)+' 頁）':'')
+ +(!showingWatch&&valid.length>LIST_LIMIT?'（最多100檔）':'')
+ +(!showingWatch&&input.some(x=>x&&!validId(canonicalId(x)))?'｜已略過不合法代號':'');
+ $('watchBack').hidden=!showingWatch;
+ $('watchPage').hidden=!showingWatch||count<=LIST_LIMIT;
+ $('watchPageLabel').textContent=(watchPage+1)+'／'+Math.max(1,Math.ceil(count/LIST_LIMIT));
+ $('watchPrev').disabled=watchPage===0;
+ $('watchNext').disabled=watchPage+1>=Math.ceil(count/LIST_LIMIT);
+}
+function activateList(ids){
+ for(const s of stockPool.values())if(s.el)s.el.hidden=true;
+ stocks=ids.map(stockRecord);
+ for(const s of stocks){
+  if(!s.el)init(s);
+  s.el.hidden=false;
+  $('grid').append(s.el);
+  if(!s.queued){if(observer)observer.observe(s.el);else enqueue(s);}
+ }
+ updateListTitle();applyTheme(currentTheme,false);summary();loadNames();
+}
+function syncWatchView(){
+ if(searchViewRow||!showingWatch)return;
+ const ids=idsForView();
+ if(ids.length!==stocks.length||ids.some((id,i)=>id!==stocks[i].id))activateList(ids);
+ else updateListTitle();
+}
+function showWatchView(show){
+ if(show&&!watchSnap){$('watchSettings').open=true;$('watchToken').focus();return;}
+ searchViewRow=null;searchReturn=null;
+ showingWatch=show;watchPage=0;activateList(idsForView());
+ window.scrollTo({top:0,behavior:'auto'});
+}
+function selectStockSearch(row){
+ if(!row||!allowedSearchId(row.id,row.market))return;
+ if(!searchViewRow)searchReturn={showingWatch,watchPage};
+ searchViewRow={id:row.id,name:row.name,market:row.market};
+ if(!names.get(row.id))names.set(row.id,row.name);
+ const s=stockRecord(row.id);if(!s.name){s.name=row.name;if(s.el)s.el.querySelector('h2').textContent=s.id+' '+s.name;}
+ searchVisible=false;++searchSeq;clearTimeout(searchTimer);$('searchResults').hidden=true;$('searchStatus').textContent='';
+ $('stockSearch').value=row.name;$('stockSearch').blur();
+ activateList([row.id]);
+ if(!s.queued)enqueue(s);
+ requestAnimationFrame(()=>s.el?.scrollIntoView({block:'start',behavior:'smooth'}));
+}
+function returnFromSearch(){
+ if(!searchViewRow)return;
+ const prev=searchReturn;
+ searchViewRow=null;searchReturn=null;
+ if(prev){showingWatch=prev.showingWatch;watchPage=prev.watchPage;}
+ searchVisible=false;++searchSeq;clearTimeout(searchTimer);$('searchResults').hidden=true;$('searchStatus').textContent='';$('stockSearch').value='';
+ activateList(idsForView());window.scrollTo({top:0,behavior:'auto'});
+}
+updateListTitle();
+
+$('tf').value=({daily:'D',weekly:'W',monthly:'M'})[params.get('period')]||'W';
+$('range').value=({'3m':'3','6m':'6','1y':'12','2y':'24'})[params.get('range')]||'24';
+$('cols').value=['1','2','compact'].includes(params.get('columns'))?params.get('columns'):'1';
+$('ma').checked=params.get('ma')!=='off';
+$('vol').checked=params.get('volume')!=='off';
+
+$('copyLink').onclick=async()=>{
+const u=new URL(location.href);
+u.search=new URLSearchParams({
+stocks:stocks.map(s=>s.id).join(','),
+title:listName(),
+period:({D:'daily',W:'weekly',M:'monthly'})[$('tf').value],
+range:({'3':'3m','6':'6m','12':'1y','24':'2y'})[$('range').value],
+columns:$('cols').value,
+ma:$('ma').checked?'on':'off',
+volume:$('vol').checked?'on':'off'
+});
+try{
+await navigator.clipboard.writeText(u.href);
+$('copyLink').textContent='已複製連結';
+}catch{
+prompt('複製連結',u.href);
+}
+};
+
+const maConfig={
+D:[[20,'#EF4444'],[60,'#38BDF8'],[120,'#A855F7']],
+W:[[12,'#38BDF8'],[24,'#A855F7']],
+M:[[5,'#d5a035'],[20,'#527ec3'],[60,'#9464b0']]
+};
+
+function stamp(t=Date.now()){
+return new Intl.DateTimeFormat('zh-TW',{
+timeZone:'Asia/Taipei',
+year:'numeric',month:'2-digit',day:'2-digit',
+hour:'2-digit',minute:'2-digit',second:'2-digit',
+hourCycle:'h23'
+}).format(new Date(t));
+}
+
+function dateMonths(n){
+const d=new Date();
+d.setDate(1);
+d.setMonth(d.getMonth()-n);
+return d.toISOString().slice(0,10);
+}
+
+function groupKey(t,tf){
+if(tf==='D')return t;
+if(tf==='M')return t.slice(0,7)+'-01';
+const d=new Date(t+'T00:00:00Z');
+d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);
+return d.toISOString().slice(0,10);
+}
+
+function updateLegend(){
+const tf=$('tf').value;
+$('legend').innerHTML=maConfig[tf].map(([n,c])=>
+`<span style="color:${c};font-weight:700;margin-right:12px">━ MA${n}</span>`
+).join('')
++(currentTheme==='gray'?'；紅漲藍跌。':currentTheme==='white'?'；紅漲灰跌。':'；紅漲綠跌。');
+}
+
+function init(s){
+const el=document.createElement('article');
+el.innerHTML=`
+<div class="stock-head">
+<button class="watch-check" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="自選股清單管理"><span class="watch-mark" aria-hidden="true">–</span><span class="watch-badge" hidden aria-hidden="true"></span></button>
+<h2></h2>
+<button class="multi-toggle" type="button" aria-expanded="false">月週日 ＋</button>
+<div class="local-tf" role="group">
+<button type="button" data-tf="D">日K</button>
+<button type="button" data-tf="W">週K</button>
+<button type="button" data-tf="M">月K</button>
+</div>
+</div>
+<div class="local-legend"></div>
+<div class="quote"></div>
+<div class="chart"></div>
+<div class="multi-charts" hidden></div>
+<button class="compact-more" type="button" aria-expanded="false" aria-label="展開個股資訊">⋯</button>
+<div class="stock-details">
+<div class="status" role="status">等待載入</div>
+<div class="log"></div>
+<button class="retry" type="button">重新載入此股</button>
+<button class="clear-stock" type="button">清除此股快取</button>
+<a href="${isHK(s.id)?'https://tw.tradingview.com/chart/?symbol=HKEX%3A'+Number(s.id.split('.')[0]):'https://www.tradingview.com/symbols/?query='+encodeURIComponent(s.id)}" target="_blank" rel="noopener">TradingView ↗</a></div>`;
+$('grid').append(el);
+s.el=el;
+s.extra=[];
+s.watchButton=el.querySelector('.watch-check');
+s.watchMark=el.querySelector('.watch-mark');
+s.watchBadge=el.querySelector('.watch-badge');
+applyWatchControl(s);
+s.watchButton.onclick=()=>openWatchPicker(s);
+const toggle=el.querySelector('.multi-toggle');
+toggle.onclick=()=>toggleMulti(s);
+const more=el.querySelector('.compact-more');
+more.onclick=()=>{const open=el.classList.toggle('details-open');more.setAttribute('aria-expanded',String(open));};
+el.querySelector('h2').textContent=s.id+' '+s.name;
+s.status=el.querySelector('.status');
+s.quote=el.querySelector('.quote');
+s.log=el.querySelector('.log');
+s.tf=$('tf').value;
+s.tfButtons=[...el.querySelectorAll('.local-tf button')];
+
+s.tfButtons.forEach(btn=>btn.onclick=()=>{
+if(s.tf===btn.dataset.tf)return;
+s.tf=btn.dataset.tf;
+syncTf(s);
+localLegend(s);
+render(s);
+});
+
+syncTf(s);
+localLegend(s);
+
+el.querySelector('.retry').onclick=()=>enqueue(s,true);
+
+el.querySelector('.clear-stock').onclick=async()=>{
+if(s.busy)return;
+if(!confirm('清除 '+s.id+' 的本機行情並重新下載？'))return;
+const button=el.querySelector('.clear-stock');
+button.disabled=true;
+try{
+const ok=await cacheDelete('price:'+s.id);
+if(!ok){
+s.status.textContent='無法清除本機快取';
+return;
+}
+s.raw=[];
+for(const p of s.extra||[]){p.raw=[];if(p.chart){p.candles.setData([]);p.volume.setData([]);p.lines.forEach(l=>l.setData([]));}p.quote.textContent='';}
+if(s.chart){
+s.candles.setData([]);
+s.volume.setData([]);
+s.lines.forEach(l=>l.setData([]));
+}
+s.quote.textContent='';
+s.status.textContent='已清除快取';
+enqueue(s,true);
+}finally{
+if(!s.busy)button.disabled=false;
+}
+};
+}
+
+function syncTf(s){
+s.tfButtons.forEach(btn=>
+btn.setAttribute('aria-pressed',String(btn.dataset.tf===s.tf))
+);
+}
+
+function localLegend(s){
+s.el.querySelector('.local-legend').innerHTML=$('ma').checked
+?maConfig[s.tf].map(([n,c])=>
+`<span style="color:${c};font-weight:700;margin-right:8px">━ MA${n}</span>`
+).join(''):'';
+}
+
+function toggleMulti(s){
+const open=!s.expanded;
+s.expanded=open;
+s.el.classList.toggle('multi-open',open);
+const btn=s.el.querySelector('.multi-toggle');
+btn.textContent=open?'收合 −':'月週日 ＋';
+btn.setAttribute('aria-expanded',String(open));
+const host=s.el.querySelector('.multi-charts');
+host.hidden=!open;
+if(open){
+for(const tf of ['M','W','D']){
+const el=document.createElement('section');
+el.className='multi-panel';
+el.innerHTML='<strong>'+({M:'月 K',W:'週 K',D:'日 K'})[tf]+'</strong><div class="local-legend"></div><div class="quote"></div><div class="chart"></div>';
+host.append(el);
+const p={el,tf,raw:s.raw,currency:s.currency,quote:el.querySelector('.quote')};
+s.extra.push(p);makeChart(p);localLegend(p);renderOne(p);
+}
+}else{
+for(const p of s.extra){if(p.chart)p.chart.remove();}
+s.extra=[];host.replaceChildren();
+}
+}
+function installZoom(s){
+const bar=document.createElement('div');
+bar.className='zoom-bar';
+bar.innerHTML='<span>−</span><div class="zoom-track"><button class="zoom-knob" type="button" role="slider" aria-label="K線密度，輕點重置" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" title="拖動調整，輕點重置">↺</button></div><span>＋</span>';
+s.el.querySelector('.chart').after(bar);
+const track=bar.querySelector('.zoom-track'),knob=bar.querySelector('.zoom-knob');
+const scale=s.chart.timeScale();
+const bounds=()=>{const n=Math.max(1,s.barCount||1);return [Math.min(8,n),Math.max(8,n+2)];};
+let updating=false,value=50,start=null,moved=false;
+function show(v){value=Math.max(0,Math.min(100,Math.round(v)));knob.style.left=value+'%';knob.setAttribute('aria-valuenow',String(value));}
+function sync(range){
+if(updating||!range||!s.barCount)return;
+const [lo,hi]=bounds();
+const width=Math.max(lo,Math.min(hi,range.to-range.from));
+show(hi===lo?0:100*Math.log(width/lo)/Math.log(hi/lo));
+}
+function adjust(v){
+show(v);const range=scale.getVisibleLogicalRange();
+if(!range||!s.barCount)return;
+const [lo,hi]=bounds(),width=lo*Math.pow(hi/lo,value/100);
+updating=true;try{scale.setVisibleLogicalRange({from:range.to-width,to:range.to});}finally{updating=false;}
+}
+scale.subscribeVisibleLogicalRangeChange(sync);
+knob.onpointerdown=e=>{if(start!==null)return;start={x:e.clientX,v:value,id:e.pointerId};moved=false;knob.setPointerCapture(e.pointerId);e.preventDefault();};
+knob.onpointermove=e=>{if(!start||start.id!==e.pointerId)return;const dx=e.clientX-start.x;if(Math.abs(dx)>4)moved=true;if(moved)adjust(start.v+100*dx/Math.max(1,track.clientWidth));};
+knob.onpointerup=e=>{if(!start||start.id!==e.pointerId)return;const reset=!moved;start=null;if(reset)renderOne(s,true);};
+knob.onpointercancel=()=>{start=null;};
+knob.onlostpointercapture=()=>{start=null;};
+knob.onclick=e=>{if(e.detail===0&&!start)renderOne(s,true);};
+knob.onkeydown=e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();adjust(e.key==='Home'?0:e.key==='End'?100:value+(e.key==='ArrowRight'?5:-5));}};
+s.zoomSync=()=>sync(scale.getVisibleLogicalRange());
+show(50);
+}
+function makeChart(s){
+if(s.chart||!window.LightweightCharts)return;
+
+const options=chartThemeOptions();
+
+s.chart=LightweightCharts.createChart(
+s.el.querySelector('.chart'),{
+...options,
+autoSize:true,
+rightPriceScale:{
+...options.rightPriceScale,
+scaleMargins:{top:.08,bottom:.25}
+},
+timeScale:{
+...options.timeScale,
+timeVisible:false
+},
+handleScroll:{vertTouchDrag:false}
+});
+
+s.candles=s.chart.addCandlestickSeries({
+upColor:up,
+downColor:theme().down,
+borderVisible:false,
+wickUpColor:up,
+wickDownColor:theme().down
+});
+
+s.volume=s.chart.addHistogramSeries({
+priceScaleId:'',
+priceFormat:{type:'volume'},
+lastValueVisible:false,
+priceLineVisible:false
+});
+
+s.volume.priceScale().applyOptions({
+scaleMargins:{top:.8,bottom:0}
+});
+
+s.lines=['#d5a035','#527ec3','#9464b0'].map(color=>
+s.chart.addLineSeries({
+color,lineWidth:1,
+priceLineVisible:false,lastValueVisible:false
+}));
+installZoom(s);
+}
+
+function render(s,reset=true){
+renderOne(s,reset);
+for(const p of s.extra||[]){p.raw=s.raw;localLegend(p);renderOne(p,reset);}
+}
+function renderOne(s,reset=true){
+if(!s.raw.length||!s.chart)return;
+
+const map=new Map();
+
+for(const r of s.raw){
+const k=groupKey(r.time,s.tf);
+const p=map.get(k);
+if(p){
+p.high=Math.max(p.high,r.high);
+p.low=Math.min(p.low,r.low);
+p.close=r.close;
+p.volume+=r.volume;
+}else{
+map.set(k,{...r,time:k});
+}
+}
+
+const a=[...map.values()];
+s.barCount=a.length;
+s.candles.setData(a);
+
+/* 中灰背景：下跌成交量改為冰藍色 */
+s.volume.setData($('vol').checked
+?a.map(r=>({
+time:r.time,value:r.volume,
+color:r.close>=r.open?up+'88':theme().down+'88'
+})):[]);
+
+s.lines.forEach((l,i)=>{
+const cfg=maConfig[s.tf][i];
+if(!cfg){l.setData([]);return;}
+const [n,color]=cfg;
+l.applyOptions({color});
+let sum=0;
+const values=[];
+a.forEach((r,j)=>{
+sum+=r.close;
+if(j>=n)sum-=a[j-n].close;
+if(j>=n-1)values.push({time:r.time,value:sum/n});
+});
+l.setData($('ma').checked?values:[]);
+});
+
+s.chart.priceScale('right').applyOptions({
+scaleMargins:{top:.08,bottom:$('vol').checked?.25:.08}
+});
+
+if(reset){
+const start=a.findIndex(r=>r.time>=dateMonths(+$('range').value));
+s.chart.timeScale().setVisibleLogicalRange({
+from:start<0?0:start,to:a.length+1
+});
+}
+
+if(s.zoomSync)s.zoomSync();
+const r=s.raw.at(-1);
+s.quote.textContent=`${r.time}｜收盤 ${r.close} ${s.currency||''}`.trim();
+}
+
+/* Token 設定與診斷 */
+
+const TOKENKEY='tsv.finmind.token';
+const MODEKEY='tsv.finmind.mode';
+const FALLBACKKEY='tsv.finmind.fallback';
+const BLOCKKEY='tsv.finmind.blocks.v076';
+const LOGKEY='tsv.finmind.logs.v076';
+
+function getLocal(k){
+try{return localStorage.getItem(k)||''}
+catch{return ''}
+}
+
+function putLocal(k,v){
+try{
+if(v)localStorage.setItem(k,v);
+else localStorage.removeItem(k);
+return true;
+}catch{return false}
+}
+
+function readObject(k){
+try{return JSON.parse(getLocal(k))||{}}
+catch{return {}}
+}
+
+let token=getLocal(TOKENKEY);
+let authMode=getLocal(MODEKEY)==='header'?'header':'query';
+let allowFallback=getLocal(FALLBACKKEY)!=='off';
+let blocks=readObject(BLOCKKEY);
+let logs=readObject(LOGKEY);
+let authCooldown=0;
+let lastMode='尚未請求';
+
+$('token').value=token;
+$('authMode').value=authMode;
+$('fallback').checked=allowFallback;
+
+function apiState(){
+const key=token?'personal':'anonymous';
+const until=Number(blocks[key])||0;
+$('apiState').textContent=
+(token?'已設定個人 Token｜'+authMode:'匿名模式')
++(until>Date.now()
+?'｜暫停至 '+stamp(until)
+:'｜可請求')
++'｜最近模式：'+lastMode;
+
+$('apiLog').textContent=
+'最後成功：'+(logs.success?stamp(logs.success):'尚無')
++'｜最後失敗：'+(logs.failure?stamp(logs.failure):'尚無')
++(logs.reason?'｜'+logs.reason:'');
+}
+
+function recordSuccess(mode){
+logs.success=Date.now();
+lastMode=mode;
+putLocal(LOGKEY,JSON.stringify(logs));
+apiState();
+}
+
+function recordFailure(e){
+logs.failure=Date.now();
+logs.reason=e.message;
+putLocal(LOGKEY,JSON.stringify(logs));
+apiState();
+}
+
+function pause(key,code){
+blocks[key]=Date.now()+(code===403?30:60)*60000;
+putLocal(BLOCKKEY,JSON.stringify(blocks));
+apiState();
+}
+
+function changeToken(v){
+const changed=v!==token;
+token=v;
+const saved=putLocal(TOKENKEY,v);
+authCooldown=0;
+if(changed){
+delete blocks.personal;
+putLocal(BLOCKKEY,JSON.stringify(blocks));
+}
+$('testResult').textContent='尚未驗證 Token';
+apiState();
+if(!saved)$('apiState').textContent+='｜僅本次有效';
+}
+
+$('saveToken').onclick=()=>{
+changeToken($('token').value.trim());
+};
+
+$('clearToken').onclick=()=>{
+$('token').value='';
+changeToken('');
+$('testResult').textContent='已切換匿名模式';
+};
+
+$('authMode').onchange=()=>{
+authMode=$('authMode').value;
+putLocal(MODEKEY,authMode);
+authCooldown=0;
+$('testResult').textContent='認證方式已變更，請重新測試';
+apiState();
+};
+
+$('fallback').onchange=()=>{
+allowFallback=$('fallback').checked;
+putLocal(FALLBACKKEY,allowFallback?'on':'off');
+};
+
+$('resume').onclick=()=>{
+if(!confirm('確認解除本機暫停？若 FinMind 額度尚未恢復，可能再次失敗。'))return;
+blocks={};
+authCooldown=0;
+putLocal(BLOCKKEY,'');
+apiState();
+stocks.filter(s=>s.queued).forEach(s=>enqueue(s,true));
+loadNames();
+};
+
+/* IndexedDB 智慧快取 */
+
+const dbPromise=new Promise(resolve=>{
+try{
+const req=indexedDB.open('TaiwanStockVision',1);
+req.onupgradeneeded=()=>{
+if(!req.result.objectStoreNames.contains('cache'))
+req.result.createObjectStore('cache');
+};
+req.onsuccess=()=>resolve(req.result);
+req.onerror=req.onblocked=()=>resolve(null);
+}catch{resolve(null)}
+});
+
+async function cacheGet(k){
+const db=await dbPromise;
+if(!db)return null;
+return new Promise(resolve=>{
+try{
+const r=db.transaction('cache').objectStore('cache').get(k);
+r.onsuccess=()=>resolve(r.result||null);
+r.onerror=()=>resolve(null);
+}catch{resolve(null)}
+});
+}
+
+async function cachePut(k,v){
+const db=await dbPromise;
+if(!db)return false;
+return new Promise(resolve=>{
+try{
+const t=db.transaction('cache','readwrite');
+t.objectStore('cache').put(v,k);
+t.oncomplete=()=>resolve(true);
+t.onerror=t.onabort=()=>resolve(false);
+}catch{resolve(false)}
+});
+}
+
+async function cacheDelete(k){
+const db=await dbPromise;
+if(!db)return false;
+return new Promise(resolve=>{
+try{
+const t=db.transaction('cache','readwrite');
+t.objectStore('cache').delete(k);
+t.oncomplete=()=>resolve(true);
+t.onerror=t.onabort=()=>resolve(false);
+}catch{resolve(false)}
+});
+}
+
+function sessionKey(){
+const d=new Date(Date.now()+8*3600000);
+return d.toISOString().slice(0,10)
++(d.getUTCHours()>=18?' PM':' AM');
+}
+
+/* 雙模式 API 與流量保護 */
+
+let network=Promise.resolve();
+let lastRequest=0;
+
+function apiError(message,kind,code=0){
+const e=new Error(message);
+e.kind=kind;
+e.code=code;
+return e;
+}
+
+async function requestOnce(args,mode,keyToken){
+const key=mode==='anonymous'?'anonymous':'personal';
+
+if(Number(blocks[key])>Date.now()){
+throw apiError(
+'API 額度保護暫停至 '+stamp(blocks[key]),
+'blocked'
+);
+}
+
+await new Promise(r=>setTimeout(
+r,Math.max(0,850-(Date.now()-lastRequest))
+));
+
+const u=new URL('https://api.finmindtrade.com/api/v4/data');
+u.search=new URLSearchParams(args);
+
+const headers={};
+
+if(mode==='query')u.searchParams.set('token',keyToken);
+if(mode==='header')headers.Authorization='Bearer '+keyToken;
+
+const ctrl=new AbortController();
+const timer=setTimeout(()=>ctrl.abort(),30000);
+
+try{
+lastRequest=Date.now();
+
+const res=await fetch(u,{
+signal:ctrl.signal,
+headers,
+cache:'no-store',
+referrerPolicy:'no-referrer'
+});
+
+let j;
+try{j=await res.json()}catch{j={}}
+
+const code=Number(j.status)||res.status;
+const limit=[402,403,429].includes(res.status)
+?res.status:([402,403,429].includes(code)?code:0);
+
+if(limit){
+pause(key,limit);
+throw apiError(
+'HTTP/API '+limit+'：額度或存取限制',
+'quota',limit
+);
+}
+
+if(res.status===401||code===401){
+throw apiError('401：Token 驗證失敗','auth',401);
+}
+
+if(!res.ok||code!==200||!Array.isArray(j.data)){
+const msg=String(j.msg||'');
+const authRelated=/token|authorization|credential/i.test(msg);
+
+if(authRelated){
+throw apiError('Token 或認證參數異常','auth',code);
+}
+
+throw apiError(
+'HTTP/API '+code+'：行情服務回應異常',
+res.status>=500||code>=500?'server':'data',
+code
+);
+}
+
+return j.data;
+
+}catch(e){
+if(e.name==='AbortError')
+throw apiError('網路請求逾時（30秒）','network');
+
+if(e.name==='TypeError')
+throw apiError('網路或 CORS 連線失敗','network');
+
+throw e;
+}finally{
+clearTimeout(timer);
+}
+}
+
+async function requestWithRetry(args,mode,keyToken){
+for(let attempt=0;attempt<2;attempt++){
+try{
+return await requestOnce(args,mode,keyToken);
+}catch(e){
+if(attempt||!['network','server'].includes(e.kind))throw e;
+await new Promise(r=>setTimeout(r,1800));
+}
+}
+}
+
+function api(args,options={}){
+const task=network.then(async()=>{
+const currentToken=token;
+const mode=authMode;
+const strict=!!options.strict;
+
+if(strict&&!currentToken){
+throw apiError('請先儲存個人 Token','auth');
+}
+
+if(currentToken&&(strict||Date.now()>=authCooldown)){
+try{
+const data=await requestWithRetry(args,mode,currentToken);
+recordSuccess('個人 Token／'+mode);
+return {data,mode:'個人 Token／'+mode};
+}catch(e){
+recordFailure(e);
+
+if(strict||!allowFallback||
+!['auth','network'].includes(e.kind)){
+throw e;
+}
+
+authCooldown=Date.now()+5*60000;
+}
+}
+
+if(currentToken&&!allowFallback){
+throw apiError('Token 暫時無法使用','auth');
+}
+
+try{
+const data=await requestWithRetry(args,'anonymous','');
+const used=currentToken?'匿名備援':'匿名模式';
+recordSuccess(used);
+return {data,mode:used};
+}catch(e){
+recordFailure(e);
+throw e;
+}
+});
+
+network=task.catch(()=>{});
+return task;
+}
+
+/* 真正的 Token 有效性測試 */
+
+$('testToken').onclick=async()=>{
+if(!token){
+$('testResult').textContent='請先輸入並儲存 Token';
+return;
+}
+
+$('testToken').disabled=true;
+$('testResult').className='';
+$('testResult').textContent='正在驗證個人 Token…';
+
+try{
+const start=new Date(Date.now()-14*DAY).toISOString().slice(0,10);
+
+const result=await api({
+dataset:'TaiwanStockPrice',
+data_id:'2330',
+start_date:start
+},{strict:true});
+
+const rows=normalize(result.data,'2330');
+
+if(!rows.length){
+throw apiError('API 已回應，但沒有可驗證的台積電行情','data');
+}
+
+authCooldown=0;
+
+$('testResult').className='good';
+$('testResult').textContent=
+'Token 測試成功｜'+result.mode+
+'｜行情 '+rows.length+' 筆｜'+stamp();
+
+}catch(e){
+$('testResult').className='bad';
+$('testResult').textContent=
+'Token 測試失敗｜'+e.message+'｜'+stamp();
+
+}finally{
+$('testToken').disabled=false;
+apiState();
+}
+};
+
+
+/* 港股：獨立的公開歷史行情，不傳送 FinMind Token。
+   優先使用 JSON；若 CORS 阻擋，將第三方 JSONP 限制在無同源權限的 sandbox iframe。 */
+function setHKName(s,name){
+ s.name=names.get(s.id)||String(name||'').trim().slice(0,60);
+ s.el.querySelector('h2').textContent=s.id+' '+s.name;
+}
+
+async function hkJSON(url){
+ const ctrl=new AbortController();
+ const timer=setTimeout(()=>ctrl.abort(),5000);
+ try{
+  const res=await fetch(url,{signal:ctrl.signal,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
+  if(!res.ok)throw Error('HTTP '+res.status);
+  return await res.json();
+ }finally{clearTimeout(timer);}
+}
+
+function quoteFrame(url,kind,nonce){
+ let sent=false;
+ function send(value){
+  if(sent)return;
+  sent=true;
+  parent.postMessage({nonce,payload:value},'*');
+ }
+ if(kind==='callback')window.tsvHK=send;
+ const script=document.createElement('script');
+ script.referrerPolicy='no-referrer';
+ script.onload=()=>{if(kind==='variable')send(window.tsvHK||null);else if(!sent)send(null);};
+ script.onerror=()=>send(null);
+ script.src=url;
+ document.body.appendChild(script);
+}
+
+function hkJSONP(url,kind){
+ return new Promise((resolve,reject)=>{
+  const nonce=crypto.getRandomValues(new Uint32Array(4)).join('-');
+  const frame=document.createElement('iframe');
+  frame.hidden=true;
+  frame.setAttribute('sandbox','allow-scripts');
+  frame.setAttribute('aria-hidden','true');
+  let timer;
+  function finish(value){
+   clearTimeout(timer);
+   window.removeEventListener('message',onMessage);
+   frame.remove();
+   value&&typeof value==='object'?resolve(value):reject(Error('港股來源未回傳行情'));
+  }
+  function onMessage(e){
+   if(e.source!==frame.contentWindow||e.origin!=='null'||e.data?.nonce!==nonce)return;
+   finish(e.data.payload);
+  }
+  window.addEventListener('message',onMessage);
+  // 只將公開、固定來源的網址及驗證字串交給隔離頁面，不傳遞任何本站儲存資料。
+  const args=JSON.stringify([url.href,kind,nonce]).replace(/</g,'\\u003c');
+  frame.srcdoc='<!doctype html><meta charset="utf-8"><body><script>('+quoteFrame.toString()+')(...'+args+');<'+ '/script></body>';
+  timer=setTimeout(()=>finish(null),9000);
+  document.body.appendChild(frame);
+ });
+}
+
+async function hkSourceJSON(url,kind){
+ try{return await hkJSON(url);}
+ catch{
+  const scriptURL=new URL(url.href);
+  scriptURL.searchParams.set(kind==='callback'?'cb':'_var','tsvHK');
+  return await hkJSONP(scriptURL,kind);
+ }
+}
+
+function hkRows(klines,id){
+ return klines.map(r=>{
+  const a=typeof r==='string'?r.split(','):r;
+  if(!Array.isArray(a)||a.length<6||a.slice(1,6).some(v=>v==null||String(v).trim()===''))return null;
+  return {stock_id:id,date:a[0],open:a[1],close:a[2],high:a[3],low:a[4],volume:a[5]};
+ }).filter(Boolean);
+}
+
+function verifiedHKRows(data,id,start){
+ const rows=normalize(data,id).filter(r=>r.time>=start&&r.time<=new Date(Date.now()+DAY).toISOString().slice(0,10));
+ if(!rows.length)throw Error('沒有可驗證港股行情');
+ return rows;
+}
+
+async function eastmoneyHK(id,start){
+ const code=hkCode(id);
+ const url=new URL('https://push2his.eastmoney.com/api/qt/stock/kline/get');
+ url.search=new URLSearchParams({
+  secid:'116.'+code,klt:'101',fqt:'0',beg:start.replace(/-/g,''),end:'20500101',
+  fields1:'f1,f2,f3,f4,f5,f6',fields2:'f51,f52,f53,f54,f55,f56',
+  ut:'fa5fd1943c7b386f172d6893dbbd1d0c'
+ });
+ const j=await hkSourceJSON(url,'callback');
+ const d=j?.data;
+ if(!d||Number(d.code)!==Number(code)||!Array.isArray(d.klines))throw Error('東方財富無有效行情');
+ const data=hkRows(d.klines,id);
+ verifiedHKRows(data,id,start);
+ return {data,name:String(d.name||''),mode:'港股／東方財富'};
+}
+
+async function tencentHK(id,start){
+ const code='hk'+hkCode(id);
+ const first=new Date(start+'T00:00:00Z');
+ const today=new Date();
+ const ranges=[];
+ // 分年請求，避免上游單次歷史資料長度限制。
+ for(let from=first;from<=today;){
+  const next=new Date(from.getTime());
+  next.setUTCFullYear(next.getUTCFullYear()+1);
+  const end=new Date(Math.min(today.getTime(),next.getTime()-DAY));
+  ranges.push([from.toISOString().slice(0,10),end.toISOString().slice(0,10)]);
+  from=next;
+ }
+ const chunks=await Promise.all(ranges.map(async ([from,to])=>{
+  const url=new URL('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get');
+  url.search=new URLSearchParams({param:[code,'day',from,to,'500',''].join(',')});
+  const j=await hkSourceJSON(url,'variable');
+  const d=j?.data?.[code];
+  if(Number(j?.code)!==0||!d)throw Error('騰訊無有效行情');
+  // 只接受未復權日線，避免與其他來源口徑混用。
+  const a=d.day;
+  if(!Array.isArray(a)){
+   if(d.qfqday||d.hfqday)throw Error('騰訊回傳復權行情');
+   return {data:[],name:''};
+  }
+  return {data:hkRows(a,id).filter(r=>r.date>=from&&r.date<=to),name:d.qt?.[code]?.[1]||''};
+ }));
+ const data=chunks.flatMap(c=>c.data);
+ verifiedHKRows(data,id,start);
+ return {data,name:String(chunks.find(c=>c.name)?.name||''),mode:'港股／騰訊'};
+}
+
+async function hkHistory(id,start){
+ try{return await eastmoneyHK(id,start);}
+ catch{
+  try{return await tencentHK(id,start);}
+  catch{throw apiError('港股行情暫時無法取得，請稍後重試或開啟 TradingView 查詢','network');}
+ }
+}
+
+/* 行情驗證及增量更新 */
+
+function normalize(data,id){
+return data
+.filter(r=>String(r.stock_id)===id)
+.map(r=>({
+time:r.date,
+open:+(r.open??r.Open),
+high:+(r.max??r.high??r.High),
+low:+(r.min??r.low??r.Low),
+close:+(r.close??r.Close),
+volume:+(r.Trading_Volume??r.volume??r.Volume)
+}))
+.filter(r=>
+/^\d{4}-\d{2}-\d{2}$/.test(r.time)
+&&[r.open,r.high,r.low,r.close,r.volume].every(Number.isFinite)
+&&r.low>0
+&&r.high>=Math.max(r.open,r.close)
+&&r.low<=Math.min(r.open,r.close)
+&&r.volume>=0
+);
+}
+
+function updateStockLog(s){
+s.log.textContent=
+'最後成功：'+(s.lastSuccess?stamp(s.lastSuccess):'尚無')
++'｜最後失敗：'+(s.lastFailure?stamp(s.lastFailure):'尚無');
+}
+
+async function load(s,force=false){
+makeChart(s);
+s.status.textContent='檢查本機快取…';
+
+let cached;
+
+try{
+if(!s.chart)throw Error('圖表套件載入失敗');
+
+cached=await cacheGet('price:'+s.id);
+
+if(cached?.raw?.length){
+s.raw=cached.raw;
+if(isHK(s.id)&&cached.sourceName)setHKName(s,cached.sourceName);
+s.lastSuccess=cached.updatedAt||s.lastSuccess;
+render(s);
+updateStockLog(s);
+
+s.status.textContent=
+'本機行情｜截至 '+s.raw.at(-1).time;
+
+if(!force&&cached.session===sessionKey()){
+return true;
+}
+}
+
+const full=isHK(s.id)||!cached?.raw?.length
+||Date.now()-(cached.fullAt||0)>7*DAY;
+
+const start=full?dateMonths(36):
+new Date(Date.parse(cached.raw.at(-1).time)-7*DAY)
+.toISOString().slice(0,10);
+
+s.status.textContent=
+(s.raw.length?'更新近期行情':'下載歷史行情')+'…';
+
+const result=isHK(s.id)?await hkHistory(s.id,start):await api({
+dataset:isUS(s.id)?'USStockPrice':'TaiwanStockPrice',
+data_id:s.id,
+start_date:start
+});
+if(isHK(s.id)&&result.name)setHKName(s,result.name);
+
+const rows=normalize(result.data,s.id);
+
+if(!rows.length&&full)
+throw apiError('沒有可驗證行情','data');
+
+if(result.data.length&&!rows.length)
+throw apiError('行情格式驗證失敗','data');
+
+const raw=[...new Map([
+...(full?[]:cached.raw),
+...rows
+].map(r=>[r.time,r])).values()]
+.filter(r=>r.time>=dateMonths(36))
+.sort((a,b)=>a.time.localeCompare(b.time));
+
+if(!raw.length)throw Error('沒有行情');
+
+s.raw=raw;
+s.lastSuccess=Date.now();
+
+render(s);
+updateStockLog(s);
+
+const saved=await cachePut('price:'+s.id,{
+raw,
+session:sessionKey(),
+fullAt:full?Date.now():cached.fullAt,
+updatedAt:s.lastSuccess,
+...(isHK(s.id)?{sourceName:result.name||s.name}: {})
+});
+
+s.status.textContent=
+'成功｜'+result.mode+
+'｜截至 '+raw.at(-1).time+
+'｜'+(saved?'已快取':'快取儲存失敗');
+
+return true;
+
+}catch(e){
+s.lastFailure=Date.now();
+updateStockLog(s);
+
+s.status.textContent=
+(s.raw.length
+?'離線備援｜截至 '+s.raw.at(-1).time+'｜'
+:'載入失敗｜')
++e.message;
+
+return !!s.raw.length;
+}
+}
+
+/* 股票佇列與延遲載入 */
+
+let queue=[];
+let active=0;
+
+function summary(){
+const done=stocks.filter(s=>s.finished).length;
+const ok=stocks.filter(s=>s.finished&&s.success).length;
+
+$('summary').textContent=stocks.length
+?`已完成 ${done}/${stocks.length}｜可顯示 ${ok} 檔｜滑動載入更多`
+:showingWatch?(watchSnap?'目前沒有自選股':'請先同步私人自選股'):'沒有有效股票代號';
+
+apiState();
+}
+
+function enqueue(s,force=false){
+if(s.busy||(!force&&s.queued))return;
+s.queued=true;
+s.busy=true;
+s.finished=false;
+queue.push({s,force});
+pump();
+}
+
+function pump(){
+while(active<2&&queue.length){
+const {s,force}=queue.shift();
+active++;
+
+s.el.querySelector('.retry').disabled=true;
+s.el.querySelector('.clear-stock').disabled=true;
+
+load(s,force)
+.then(success=>{s.success=success})
+.catch(()=>{s.success=false})
+.finally(()=>{
+s.finished=true;
+s.busy=false;
+active--;
+
+s.el.querySelector('.retry').disabled=false;
+s.el.querySelector('.clear-stock').disabled=false;
+
+summary();
+pump();
+});
+}
+
+$('reload').disabled=active>0||queue.length>0;
+}
+
+function applyNames(data){
+const map=new Map(data.map(r=>[String(r.stock_id),r]));
+
+for(const s of stocks){
+if(!isTW(s.id))continue;
+const r=map.get(s.id);
+if(r){
+s.name=String(r.stock_name||s.name).slice(0,60);
+s.el.querySelector('h2').textContent=s.id+' '+s.name;
+
+const market=r.type==='otc'?'TPEX':
+r.type==='twse'?'TWSE':null;
+
+if(market){
+s.el.querySelector('a').href=
+'https://tw.tradingview.com/chart/?symbol='+market+'%3A'+s.id;
+}
+}
+}
+}
+
+let namesLoading=false;
+
+async function loadNames(){
+if(!stocks.some(s=>isTW(s.id)))return;
+if(namesLoading)return;
+namesLoading=true;
+
+try{
+const c=await cacheGet('names');
+
+if(c?.data){
+applyNames(c.data);
+if(Date.now()-c.at<7*DAY)return;
+}
+
+const result=await api({dataset:'TaiwanStockInfo'});
+applyNames(result.data);
+await cachePut('names',{data:result.data,at:Date.now()});
+
+}catch{}finally{
+namesLoading=false;
+}
+}
+
+function applyLayout(){
+const mode=$('cols').value;
+document.querySelectorAll('.layout-button').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.layout===mode)));
+$('grid').classList.toggle('single',mode==='1');
+$('grid').classList.toggle('compact',mode==='compact');
+}
+function updateCompactHeight(){
+const h=window.visualViewport?window.visualViewport.height:window.innerHeight;
+document.documentElement.style.setProperty('--compact-height',Math.max(145,Math.floor((h-40)/3))+'px');
+}
+updateCompactHeight();
+window.addEventListener('resize',updateCompactHeight);
+if(window.visualViewport)window.visualViewport.addEventListener('resize',updateCompactHeight);
+
+/* 啟動 */
+
+stocks.forEach(init);
+
+/* 在建立圖表之前套用已儲存的背景 */
+applyTheme(currentTheme,false);
+
+document.querySelectorAll('.theme-button').forEach(btn=>{
+btn.onclick=()=>applyTheme(btn.dataset.theme);
+});
+
+applyLayout();
+
+summary();
+
+const observer='IntersectionObserver' in window
+?new IntersectionObserver(entries=>{
+for(const e of entries){
+if(e.isIntersecting){
+const s=[...stockPool.values()].find(x=>x.el===e.target);
+if(s)enqueue(s);
+observer.unobserve(e.target);
+}
+}
+},{rootMargin:'350px'}):null;
+
+stocks.forEach(s=>
+observer?observer.observe(s.el):enqueue(s)
+);
+
+loadNames();
+
+$('tf').onchange=()=>{
+updateLegend();
+stockPool.forEach(s=>{
+s.tf=$('tf').value;
+syncTf(s);
+localLegend(s);
+render(s);
+});
+};
+
+$('range').onchange=()=>stockPool.forEach(s=>render(s));
+
+['ma','vol'].forEach(id=>
+$(id).onchange=()=>stockPool.forEach(s=>{
+localLegend(s);
+render(s,false);
+})
+);
+
+$('cols').onchange=applyLayout;
+document.querySelectorAll('.layout-button').forEach(btn=>btn.onclick=()=>{$('cols').value=btn.dataset.layout;applyLayout();});
+
+$('reload').onclick=()=>{
+for(const s of stocks){
+if(s.queued)enqueue(s,true);
+}
+loadNames();
+summary();
+};
+
+
+apiState();
+
+
+/* V092 startup. Private credential is only saved by explicit opt-in. */
+$('stockSearch').oninput=beginStockSearch;
+$('stockSearch').oncompositionstart=()=>{searchComposing=true;};
+$('stockSearch').oncompositionend=()=>{searchComposing=false;beginStockSearch();};
+$('stockSearch').onfocus=()=>{if($('stockSearch').value.trim())beginStockSearch();};
+$('stockSearch').onkeydown=e=>{
+ if(e.isComposing||searchComposing)return;
+ if(e.key==='Escape'){searchVisible=false;++searchSeq;clearTimeout(searchTimer);$('searchResults').hidden=true;$('searchStatus').textContent='';}
+ else if(e.key==='Enter'&&searchVisible&&searchRows.length){e.preventDefault();selectStockSearch(searchRows[0]);}
+};
+$('searchClear').onclick=()=>{$('stockSearch').value='';beginStockSearch();$('stockSearch').focus();};
+$('searchBack').onclick=returnFromSearch;
+$('watchPickerClose').onclick=closeWatchPicker;
+$('watchPicker').addEventListener('close',clearWatchPicker);
+$('watchPickerConnect').onclick=()=>{closeWatchPicker();$('watchSettings').open=true;$('watchToken').focus();};
+$('watchSelect').onchange=()=>switchWatchList($('watchSelect').value);
+$('watchOpen').onclick=()=>showWatchView(true);
+$('watchBack').onclick=()=>showWatchView(false);
+$('watchPrev').onclick=()=>{if(watchPage>0){watchPage--;syncWatchView();window.scrollTo(0,0);}};
+$('watchNext').onclick=()=>{if((watchPage+1)*LIST_LIMIT<(watchSnap?.stocks.length||0)){watchPage++;syncWatchView();window.scrollTo(0,0);}};
+$('watchRefresh').onclick=refreshWatch;
+$('watchConnect').onclick=()=>connectWatch($('watchToken').value||watchToken,$('watchRemember').checked);
+$('watchToken').onkeydown=e=>{if(e.key==='Enter'){$('watchConnect').click();}};
+$('watchDisconnect').onclick=disconnectWatch;
+$('watchRename').onclick=()=>{
+ $('watchRenamePanel').hidden=false;$('watchNameInput').value=listLabel(activeWatchId);$('watchNameInput').focus();
+};
+$('watchRenameCancel').onclick=()=>{$('watchRenamePanel').hidden=true;};
+$('watchRenameSave').onclick=renameWatchList;
+$('watchNameInput').onkeydown=e=>{if(e.key==='Enter')renameWatchList();else if(e.key==='Escape')$('watchRenamePanel').hidden=true;};
+$('watchUndo').onclick=()=>{
+ const op=watchLastAction;
+ if(!op||!watchToken||watchIo)return;
+ watchLastAction=null;$('watchUndo').hidden=true;
+ requestWatch(op.id,op.name,op.add,op.listId);
+};
+window.addEventListener('storage',e=>{
+ if(e.key===WATCH_AUTH_EVENT){
+  clearCurrentWatchAuth();watchError='已由另一個分頁中斷授權';updateWatchUi();return;
+ }
+ if(e.key!==WATCH_CACHE)return;
+ const incoming=readWatchCache();
+ if(!watchToken&&!watchIo&&!watchProcessing){watchAll=incoming;deriveWatchSnap();if(watchAll)rememberNames(watchAll.lists);updateWatchUi();}
+ else if(watchToken&&!watchIo&&!watchProcessing&&incoming&&JSON.stringify(incoming.lists)!==JSON.stringify(watchAll?.lists))refreshWatch();
+});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&watchToken)refreshWatch();});
+setInterval(()=>{if(!document.hidden&&watchToken)refreshWatch();},60000);
+updateWatchUi();
+restoreWatch();
+</script>
+</body>
+</html>
+<!-- OpenCC dictionary data adapted from TSCharacters.txt; Apache-2.0 license follows.
+Apache License
+Version 2.0, January 2004
+http://www.apache.org/licenses/
+
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+1. Definitions.
+
+"License" shall mean the terms and conditions for use, reproduction, and distribution as defined by Sections 1 through 9 of this document.
+
+"Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License.
+
+"Legal Entity" shall mean the union of the acting entity and all other entities that control, are controlled by, or are under common control with that entity. For the purposes of this definition, "control" means (i) the power, direct or indirect, to cause the direction or management of such entity, whether by contract or otherwise, or (ii) ownership of fifty percent (50%) or more of the outstanding shares, or (iii) beneficial ownership of such entity.
+
+"You" (or "Your") shall mean an individual or Legal Entity exercising permissions granted by this License.
+
+"Source" form shall mean the preferred form for making modifications, including but not limited to software source code, documentation source, and configuration files.
+
+"Object" form shall mean any form resulting from mechanical transformation or translation of a Source form, including but not limited to compiled object code, generated documentation, and conversions to other media types.
+
+"Work" shall mean the work of authorship, whether in Source or Object form, made available under the License, as indicated by a copyright notice that is included in or attached to the work (an example is provided in the Appendix below).
+
+"Derivative Works" shall mean any work, whether in Source or Object form, that is based on (or derived from) the Work and for which the editorial revisions, annotations, elaborations, or other modifications represent, as a whole, an original work of authorship. For the purposes of this License, Derivative Works shall not include works that remain separable from, or merely link (or bind by name) to the interfaces of, the Work and Derivative Works thereof.
+
+"Contribution" shall mean any work of authorship, including the original version of the Work and any modifications or additions to that Work or Derivative Works thereof, that is intentionally submitted to Licensor for inclusion in the Work by the copyright owner or by an individual or Legal Entity authorized to submit on behalf of the copyright owner. For the purposes of this definition, "submitted" means any form of electronic, verbal, or written communication sent to the Licensor or its representatives, including but not limited to communication on electronic mailing lists, source code control systems, and issue tracking systems that are managed by, or on behalf of, the Licensor for the purpose of discussing and improving the Work, but excluding communication that is conspicuously marked or otherwise designated in writing by the copyright owner as "Not a Contribution."
+
+"Contributor" shall mean Licensor and any individual or Legal Entity on behalf of whom a Contribution has been received by Licensor and subsequently incorporated within the Work.
+
+2. Grant of Copyright License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare Derivative Works of, publicly display, publicly perform, sublicense, and distribute the Work and such Derivative Works in Source or Object form.
+
+3. Grant of Patent License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable (except as stated in this section) patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by such Contributor that are necessarily infringed by their Contribution(s) alone or by combination of their Contribution(s) with the Work to which such Contribution(s) was submitted. If You institute patent litigation against any entity (including a cross-claim or counterclaim in a lawsuit) alleging that the Work or a Contribution incorporated within the Work constitutes direct or contributory patent infringement, then any patent licenses granted to You under this License for that Work shall terminate as of the date such litigation is filed.
+
+4. Redistribution. You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium, with or without modifications, and in Source or Object form, provided that You meet the following conditions:
+
+   1. You must give any other recipients of the Work or Derivative Works a copy of this License; and
+
+   2. You must cause any modified files to carry prominent notices stating that You changed the files; and
+
+   3. You must retain, in the Source form of any Derivative Works that You distribute, all copyright, patent, trademark, and attribution notices from the Source form of the Work, excluding those notices that do not pertain to any part of the Derivative Works; and
+
+   4. If the Work includes a "NOTICE" text file as part of its distribution, then any Derivative Works that You distribute must include a readable copy of the attribution notices contained within such NOTICE file, excluding those notices that do not pertain to any part of the Derivative Works, in at least one of the following places: within a NOTICE text file distributed as part of the Derivative Works; within the Source form or documentation, if provided along with the Derivative Works; or, within a display generated by the Derivative Works, if and wherever such third-party notices normally appear. The contents of the NOTICE file are for informational purposes only and do not modify the License. You may add Your own attribution notices within Derivative Works that You distribute, alongside or as an addendum to the NOTICE text from the Work, provided that such additional attribution notices cannot be construed as modifying the License.
+
+You may add Your own copyright statement to Your modifications and may provide additional or different license terms and conditions for use, reproduction, or distribution of Your modifications, or for any such Derivative Works as a whole, provided Your use, reproduction, and distribution of the Work otherwise complies with the conditions stated in this License.
+
+5. Submission of Contributions. Unless You explicitly state otherwise, any Contribution intentionally submitted for inclusion in the Work by You to the Licensor shall be under the terms and conditions of this License, without any additional terms or conditions. Notwithstanding the above, nothing herein shall supersede or modify the terms of any separate license agreement you may have executed with Licensor regarding such Contributions.
+
+6. Trademarks. This License does not grant permission to use the trade names, trademarks, service marks, or product names of the Licensor, except as required for reasonable and customary use in describing the origin of the Work and reproducing the content of the NOTICE file.
+
+7. Disclaimer of Warranty. Unless required by applicable law or agreed to in writing, Licensor provides the Work (and each Contributor provides its Contributions) on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied, including, without limitation, any warranties or conditions of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A PARTICULAR PURPOSE. You are solely responsible for determining the appropriateness of using or redistributing the Work and assume any risks associated with Your exercise of permissions under this License.
+
+8. Limitation of Liability. In no event and under no legal theory, whether in tort (including negligence), contract, or otherwise, unless required by applicable law (such as deliberate and grossly negligent acts) or agreed to in writing, shall any Contributor be liable to You for damages, including any direct, indirect, special, incidental, or consequential damages of any character arising as a result of this License or out of the use or inability to use the Work (including but not limited to damages for loss of goodwill, work stoppage, computer failure or malfunction, or any and all other commercial damages or losses), even if such Contributor has been advised of the possibility of such damages.
+
+9. Accepting Warranty or Additional Liability. While redistributing the Work or Derivative Works thereof, You may choose to offer, and charge a fee for, acceptance of support, warranty, indemnity, or other liability obligations and/or rights consistent with this License. However, in accepting such obligations, You may act only on Your own behalf and on Your sole responsibility, not on behalf of any other Contributor, and only if You agree to indemnify, defend, and hold each Contributor harmless for any liability incurred by, or claims asserted against, such Contributor by reason of your accepting any such warranty or additional liability.
+
+END OF TERMS AND CONDITIONS
+
+
+-->
